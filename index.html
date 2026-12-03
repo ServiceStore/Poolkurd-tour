@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#14171c">
 <title>Poolkurd Tour — 8-Ball Pool</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -106,9 +106,16 @@
         <div class="pc-stick"></div>
         <div class="pc-knob"><div class="pc-well"><div class="pc-fill"></div></div></div>
       </div>
-      <div class="canvas-wrap" id="canvasWrap">
-        <canvas id="table"></canvas>
-        <div class="toast" id="toast"></div>
+      <div class="center-col">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="table"></canvas>
+          <div class="toast" id="toast"></div>
+        </div>
+        <div class="tray-bar">
+          <div class="tray left" id="tray0"></div>
+          <button class="spin-btn" id="spinBtn" aria-label="Spin"><span class="spin-dot" id="spinDot"></span></button>
+          <div class="tray right" id="tray1"></div>
+        </div>
       </div>
       <div class="power-cue p2" id="power2" title="Player 2's power cue">
         <div class="pc-stick"></div>
@@ -116,6 +123,16 @@
       </div>
     </div>
   </section>
+
+  <!-- ================= SPIN PICKER ================= -->
+  <div class="spin-pop" id="spinPop">
+    <div class="spin-panel">
+      <div class="spin-title">Choose where to hit the cue ball</div>
+      <div class="spin-big" id="spinBig"><i class="cross-h"></i><i class="cross-v"></i><span class="spin-dot big" id="spinBigDot"></span>
+        <b class="lbl top">Follow</b><b class="lbl bottom">Draw</b><b class="lbl left">Left</b><b class="lbl right">Right</b></div>
+      <div class="spin-actions"><button class="btn small gray" id="spinReset">Center</button><button class="btn small green" id="spinDone">Done</button></div>
+    </div>
+  </div>
 
   <!-- ================= MODAL ================= -->
   <div class="modal" id="modal">
@@ -126,6 +143,6 @@
     </div>
   </div>
 </div>
-<script src="game.js?v=10"></script>
+<script src="game.js?v=11"></script>
 </body>
 </html>

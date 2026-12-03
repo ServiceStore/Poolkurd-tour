@@ -146,6 +146,35 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   box-shadow: 0 0 8px #f2d21a88; }
 .power-cue { transition: opacity .25s, filter .25s; }
 .power-cue.inactive { opacity: .4; filter: grayscale(.5); cursor: default; }
+.center-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 4px; }
+.tray-bar { flex: none; height: 46px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 4px; }
+.tray { flex: 0 1 300px; height: 30px; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 10px; overflow: hidden;
+  border-radius: 16px; border: 3px solid #c3cad2; background: linear-gradient(#0e0804, #2b170a);
+  box-shadow: inset 0 4px 6px #000, 0 0 0 1px #6f7882, 0 3px 6px #0009; }
+.tray.right { flex-direction: row-reverse; }
+.tray .tb { width: 20px; height: 20px; flex: none; box-shadow: inset -3px -3px 4px #0007, inset 2px 2px 3px #ffffff66; }
+.tray .tb.new { animation: rollin .6s cubic-bezier(.2,.8,.3,1); }
+.tray.left .tb.new { --from: 120px; } .tray.right .tb.new { --from: -120px; }
+@keyframes rollin { from { transform: translateX(var(--from)) rotate(360deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.spin-btn { width: 46px; height: 46px; flex: none; border-radius: 50%; position: relative; padding: 0;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #e9e9e2 55%, #a9a9a2 100%);
+  box-shadow: 0 0 0 3px #c9a24a, 0 4px 10px #000b; }
+.spin-dot { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: #e53935; box-shadow: 0 0 0 2px #fff, 0 0 6px #e53935; transition: left .12s, top .12s; }
+.spin-pop { position: fixed; inset: 0; z-index: 12; background: #000a; display: none; place-items: center; padding: 16px; }
+.spin-pop.show { display: grid; }
+.spin-panel { background: linear-gradient(#2a2f37, #181b20); border: 3px solid #c9a24a; border-radius: 18px; padding: 16px 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.spin-title { font-weight: bold; color: #ffd23f; }
+.spin-big { width: min(220px, 52vh, 60vw); aspect-ratio: 1; border-radius: 50%; position: relative; touch-action: none; cursor: crosshair;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #ecece6 55%, #a9a9a2 100%); box-shadow: 0 8px 20px #000c; }
+.spin-big .cross-h, .spin-big .cross-v { position: absolute; background: #0002; }
+.spin-big .cross-h { left: 10%; right: 10%; top: 50%; height: 1px; } .spin-big .cross-v { top: 10%; bottom: 10%; left: 50%; width: 1px; }
+.spin-dot.big { width: 22px; height: 22px; margin: -11px 0 0 -11px; transition: none; }
+.spin-big .lbl { position: absolute; font-size: 11px; color: #0008; text-transform: uppercase; }
+.spin-big .top { top: 6%; left: 50%; transform: translateX(-50%); } .spin-big .bottom { bottom: 6%; left: 50%; transform: translateX(-50%); }
+.spin-big .left { left: 5%; top: 50%; transform: translateY(-50%); } .spin-big .right { right: 5%; top: 50%; transform: translateY(-50%); }
+.spin-actions { display: flex; gap: 10px; }
 .canvas-wrap { flex: 1; position: relative; display: grid; place-items: center; min-width: 0; }
 #table { display: block; touch-action: none; }
 .toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #000d; border: 2px solid #ffd23f;
@@ -158,6 +187,8 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   .playfield { flex-direction: column; padding: 6px 4px max(8px, env(safe-area-inset-bottom)); gap: 4px; }
   .power-cue { order: 2; width: auto; height: 52px; }
   .power-cue.p2 { order: -1; }
+  .tray-bar { height: 42px; gap: 10px; }
+  .tray { height: 26px; } .tray .tb { width: 16px; height: 16px; }
   .pc-stick { left: 8px; right: 8px; top: 50%; bottom: auto; width: auto; height: 10px; transform: translateY(-50%);
     background: linear-gradient(to left, #3d8bff 0 6px, #f4f4f4 6px 16px, #f3dcb2 16px 55%, #1a1a1a 55% 56.5%, #6d3f17 56.5% 72%,
       #e11d2e 72% 74%, #fff 74% 75.5%, #1f9d48 75.5% 77.5%, #2a160a 77.5% 100%);

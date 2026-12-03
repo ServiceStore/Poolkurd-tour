@@ -9,6 +9,7 @@ const WORLD_W = TW + RAIL * 2, WORLD_H = TH + RAIL * 2;
 const MAX_SPEED = 2300;
 const FRIC_C = 150, FRIC_K = 0.6;    // rolling resistance: dv/dt = -(C + K v)
 const BALL_E = 0.95, CUSH_E = 0.78;
+const SPIN_FOLLOW = 0.6, SPIN_SIDE = 0.45;   // strength of top/back spin and side spin
 const KITCHEN_X = TW * 0.25;
 const HEAD = { x: TW * 0.25, y: TH / 2 }, FOOT = { x: TW * 0.73, y: TH / 2 };
 
@@ -147,15 +148,17 @@ function newGame(mode, vi) {
          { name: 'Player 2', group: null, ai: false, photo: null, color: '#c0392b', level: '' }],
     turn: Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
-    shot: null, over: false, ai: null, drag: null,
+    shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0,
   };
-  updateHUD();
+  trayShown[0] = []; trayShown[1] = []; $('tray0').dataset.key = $('tray1').dataset.key = '-';
+  updateHUD(); updateSpinUI();
   showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Slide your power knob and let go to shoot', cur().ai ? 2000 : 4500);
 }
 
 // ====================== PHYSICS ======================
 function pot(b) {
   b.potted = true; b.vx = b.vy = 0;
+  b.pottedBy = G.turn; b.potIdx = ++G.potCount;
   G.shot.potted.push(b.n);
   if (b.n === 0) G.shot.scratch = true;
   sfx('pocket');
@@ -185,8 +188,11 @@ function physicsStep(dt) {
       a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
       const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
       if (vn >= 0) continue;
+      const cb = a.n === 0 ? a : b.n === 0 ? b : null;
+      const pre = cb && cb.spinY ? { vx: cb.vx, vy: cb.vy } : null;
       const imp = -(1 + BALL_E) * vn / 2;
       a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+      if (pre) { cb.vx += pre.vx * cb.spinY * SPIN_FOLLOW; cb.vy += pre.vy * cb.spinY * SPIN_FOLLOW; cb.spinY = 0; }
       if (G.shot.firstHit === null) {
         if (a.n === 0) G.shot.firstHit = b.n; else if (b.n === 0) G.shot.firstHit = a.n;
       }
@@ -205,7 +211,16 @@ function physicsStep(dt) {
       nx /= d; ny /= d;
       b.x = cx + nx * R; b.y = cy + ny * R;
       const vn = b.vx * nx + b.vy * ny;
-      if (vn < 0) { b.vx -= (1 + CUSH_E) * vn * nx; b.vy -= (1 + CUSH_E) * vn * ny; sfx('cushion', -vn / 900); }
+      if (vn < 0) {
+        const ivx = b.vx, ivy = b.vy;
+        b.vx -= (1 + CUSH_E) * vn * nx; b.vy -= (1 + CUSH_E) * vn * ny; sfx('cushion', -vn / 900);
+        if (b.n === 0 && b.spinX) {          // side spin: kicks off the rail toward the spin side
+          const tx = -ny, ty = nx, sp = Math.hypot(ivx, ivy) || 1;
+          const side = Math.sign((-ivy * tx + ivx * ty) / sp) || 1;
+          b.vx += tx * side * b.spinX * -vn * SPIN_SIDE; b.vy += ty * side * b.spinX * -vn * SPIN_SIDE;
+          b.spinX *= 0.5; if (Math.abs(b.spinX) < 0.05) b.spinX = 0;
+        }
+      }
     }
   }
   // pockets
@@ -251,6 +266,8 @@ function shoot(power) {
   G.shot = { firstHit: null, potted: [], scratch: false, open: !p.group, cleared: !!p.group && remaining(p.group) === 0 };
   const sp = power * MAX_SPEED;
   c.vx = Math.cos(G.aim) * sp; c.vy = Math.sin(G.aim) * sp;
+  c.spinY = G.spin.y; c.spinX = G.spin.x;
+  G.spin = { x: 0, y: 0 }; updateSpinUI();
   G.phase = 'moving'; G.ballInHand = false; G.power = 0; G.drag = null;
   setPowerUI(0); sfx('cue', power);
 }
@@ -525,16 +542,29 @@ function guide() {
 
 function drawGuide() {
   const c = cueBall(), g = guide(), p = cur();
+  const spin = cur().ai ? { x: 0, y: 0 } : G.spin;
   let illegal = false;
   if (g.hit && !G.breakShot) {
     const n = g.hit.n;
     if (!p.group) illegal = n === 8;
     else illegal = remaining(p.group) ? groupOf(n) !== p.group : n !== 8;
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(g.x, g.y); ctx.stroke();
-  ctx.strokeStyle = illegal ? '#ff5252' : 'rgba(255,255,255,0.9)';
+  ctx.strokeStyle = illegal ? '#ff5252' : 'rgba(255,255,255,0.95)';
   ctx.beginPath(); ctx.arc(g.x, g.y, R, 0, Math.PI * 2); ctx.stroke();
+  const arrow = (x, y, dx, dy, len, color, width) => {
+    const ex = x + dx * len, ey = y + dy * len;
+    ctx.setLineDash([10, 6]);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = width + 2.5;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+    const a = Math.atan2(dy, dx), h = 9;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * 2, ey + Math.sin(a) * 2);
+    ctx.lineTo(ex - Math.cos(a - 0.45) * h, ey - Math.sin(a - 0.45) * h); ctx.lineTo(ex - Math.cos(a + 0.45) * h, ey - Math.sin(a + 0.45) * h); ctx.fill();
+  };
   if (g.hit) {
     if (illegal) {
       ctx.beginPath(); ctx.moveTo(g.x - 6, g.y - 6); ctx.lineTo(g.x + 6, g.y + 6); ctx.moveTo(g.x + 6, g.y - 6); ctx.lineTo(g.x - 6, g.y + 6); ctx.stroke();
@@ -542,11 +572,28 @@ function drawGuide() {
     }
     let nx = g.hit.x - g.x, ny = g.hit.y - g.y; const l = Math.hypot(nx, ny); nx /= l; ny /= l;
     const dot = g.dx * nx + g.dy * ny;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath(); ctx.moveTo(g.hit.x, g.hit.y); ctx.lineTo(g.hit.x + nx * 110 * dot, g.hit.y + ny * 110 * dot); ctx.stroke();
-    const tx = g.dx - nx * dot, ty = g.dy - ny * dot;
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(g.x + tx * 70, g.y + ty * 70); ctx.stroke();
+    // object ball direction
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(g.hit.x, g.hit.y); ctx.lineTo(g.hit.x + nx * 130 * dot, g.hit.y + ny * 130 * dot); ctx.stroke();
+    // cue ball after contact: tangent line + follow/draw from spin
+    const k = (1 + BALL_E) / 2;
+    let vx = g.dx - nx * dot * k + g.dx * spin.y * SPIN_FOLLOW, vy = g.dy - ny * dot * k + g.dy * spin.y * SPIN_FOLLOW;
+    const m = Math.hypot(vx, vy);
+    if (m > 0.04) arrow(g.x, g.y, vx / m, vy / m, 40 + 110 * Math.min(1, m), '#ff3b3b', 3.2);
+  } else {
+    // bounce off the cushion (side spin bends it)
+    let nx = 0, ny = 0;
+    if (g.x <= R + 0.5) nx = 1; else if (g.x >= TW - R - 0.5) nx = -1;
+    if (g.y <= R + 0.5) ny = 1; else if (g.y >= TH - R - 0.5) ny = -1;
+    const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    const vn = g.dx * nx + g.dy * ny;
+    let rx = g.dx - (1 + CUSH_E) * vn * nx, ry = g.dy - (1 + CUSH_E) * vn * ny;
+    if (spin.x) {
+      const tx = -ny, ty = nx, side = Math.sign(-g.dy * tx + g.dx * ty) || 1;
+      rx += tx * side * spin.x * -vn * SPIN_SIDE; ry += ty * side * spin.x * -vn * SPIN_SIDE;
+    }
+    const m = Math.hypot(rx, ry);
+    if (m > 0.04) arrow(g.x, g.y, rx / m, ry / m, 90, '#ff3b3b', 3.2);
   }
 }
 
@@ -554,6 +601,7 @@ function drawCue() {
   const c = cueBall(), cue = CUES.find(q => q.id === S.cue) || CUES[0];
   const pull = 8 + G.power * 110, L = 440, x0 = R + pull;
   ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(G.aim + Math.PI);
+  if (!cur().ai) ctx.translate(0, -G.spin.x * R * 0.7);
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath(); ctx.moveTo(x0 + 6, 5); ctx.lineTo(x0 + L + 6, 11); ctx.lineTo(x0 + L + 6, 19); ctx.lineTo(x0 + 6, 11); ctx.fill();
   const sg = ctx.createLinearGradient(x0, 0, x0 + L, 0);
@@ -715,6 +763,31 @@ for (const pc of cues) {
   pc.el.addEventListener('pointercancel', () => { powerCue = null; if (G) { G.power = 0; G.drag = null; } });
 }
 
+// ----- spin control (white ball under the table) -----
+function updateSpinUI() {
+  const s = G ? G.spin : { x: 0, y: 0 };
+  for (const id of ['spinDot', 'spinBigDot']) {
+    const d = $(id); d.style.left = (50 + s.x * 42) + '%'; d.style.top = (50 - s.y * 42) + '%';
+  }
+}
+$('spinBtn').onclick = () => { if (!canAct()) return; updateSpinUI(); $('spinPop').classList.add('show'); };
+const spinBig = $('spinBig');
+let spinDrag = false;
+function setSpinFrom(e) {
+  const r = spinBig.getBoundingClientRect();
+  let x = (e.clientX - r.left) / r.width * 2 - 1, y = -((e.clientY - r.top) / r.height * 2 - 1);
+  const m = Math.hypot(x, y), lim = 0.9;
+  if (m > lim) { x *= lim / m; y *= lim / m; }
+  G.spin = { x: x / lim, y: y / lim }; updateSpinUI();
+}
+spinBig.addEventListener('pointerdown', e => { if (!canAct()) return; spinDrag = true; spinBig.setPointerCapture(e.pointerId); setSpinFrom(e); });
+spinBig.addEventListener('pointermove', e => { if (spinDrag && canAct()) setSpinFrom(e); });
+spinBig.addEventListener('pointerup', () => spinDrag = false);
+spinBig.addEventListener('pointercancel', () => spinDrag = false);
+$('spinReset').onclick = () => { if (G) { G.spin = { x: 0, y: 0 }; updateSpinUI(); } };
+$('spinDone').onclick = () => $('spinPop').classList.remove('show');
+$('spinPop').addEventListener('pointerdown', e => { if (e.target.id === 'spinPop') $('spinPop').classList.remove('show'); });
+
 // keyboard (desktop)
 let keyPower = null;
 window.addEventListener('keydown', e => {
@@ -762,6 +835,24 @@ function setAvatar(el, p) {
   if (p.photo) { const img = new Image(); img.alt = ''; img.src = p.photo; el.appendChild(img); }
   else { el.textContent = ((p.name || '?').trim()[0] || '?').toUpperCase(); el.style.background = p.color || '#556'; }
 }
+function trayBalls(i) {
+  const p = G.players[i];
+  return G.balls.filter(b => b.potted && b.n !== 0 &&
+      (b.n === 8 ? b.pottedBy === i : p.group ? groupOf(b.n) === p.group : b.pottedBy === i))
+    .sort((a, b) => a.potIdx - b.potIdx);
+}
+const trayShown = [[], []];
+function renderTrays() {
+  [0, 1].forEach(i => {
+    const el = $('tray' + i), list = trayBalls(i).map(b => b.n);
+    const key = list.join(',');
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const before = new Set(trayShown[i]);
+    el.innerHTML = list.map(n => miniBall(n, false).replace('class="mb"', `class="mb tb${before.has(n) ? '' : ' new'}"`)).join('');
+    trayShown[i] = list;
+  });
+}
 function updateHUD() {
   if (!G) return;
   G.players.forEach((p, i) => {
@@ -776,6 +867,7 @@ function updateHUD() {
       box.innerHTML = nums.map(n => miniBall(n, G.balls.find(b => b.n === n).potted)).join('') + (remaining(p.group) === 0 ? miniBall(8, false) : '');
     } else box.textContent = G.breakShot ? '' : 'open table';
   });
+  renderTrays();
 }
 
 function startMatch(mode, vi) {
