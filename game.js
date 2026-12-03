@@ -119,61 +119,139 @@ function sfx(kind, v = 1) {
 const SONGS = [
   { id: 'ha-gule', title: 'Ha Gule', artist: 'Zakaria', file: 'zakaria-ha-gule.mp3' },
 ];
-const MUSIC_VOL = 0.4;
-const bgm = new Audio(); bgm.preload = 'none'; bgm.volume = MUSIC_VOL;
-let songOrder = [], songPos = 0, musicOn = false, curSong = null, previewing = false, fadeTimer = null;
-const songById = id => SONGS.find(s => s.id === id);
-function loadSong(s) { curSong = s; bgm.src = encodeURIComponent(s.file); }
-function nextSong() {
-  if (!SONGS.length) return;
-  const fixed = songById(S.song);
-  if (fixed) { if (curSong !== fixed) loadSong(fixed); bgm.currentTime = 0; }
-  else {
-    if (songPos >= songOrder.length) { songOrder = shuffle(SONGS.map((_, i) => i)); songPos = 0; }
-    loadSong(SONGS[songOrder[songPos++]]);
+// The music is played inside the game's own sound engine (Web Audio), not by a media
+// player, so the phone does not show it as "Now Playing" with skip/forward buttons.
+// The MP3 is cut into ~20 s pieces that are decoded one after another, so it uses little memory.
+const MUSIC_VOL = 0.4, CHUNK_SEC = 20, XF = 0.03;
+const songData = {};                       // id -> Promise<{ bytes, offs, sr, spf }>
+const M = { song: null, gen: 0, playing: false, gain: null, t0: 0, next: 0, ahead: 0, busy: false, nodes: [], pos: {} };
+let musicOn = false, previewing = false;
+
+function parseMp3(buf) {
+  const u = new Uint8Array(buf); let i = 0;
+  if (u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33)               // skip ID3v2 tag
+    i = 10 + ((u[6] & 127) << 21 | (u[7] & 127) << 14 | (u[8] & 127) << 7 | (u[9] & 127)) + (u[5] & 16 ? 10 : 0);
+  const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+  const SR = [[11025, 12000, 8000], null, [22050, 24000, 16000], [44100, 48000, 32000]];
+  const offs = []; let sr = 0, spf = 0;
+  while (i + 4 <= u.length) {
+    if (u[i] !== 0xFF || (u[i + 1] & 0xE0) !== 0xE0) { i++; continue; }
+    const ver = (u[i + 1] >> 3) & 3, layer = (u[i + 1] >> 1) & 3, bri = u[i + 2] >> 4, sri = (u[i + 2] >> 2) & 3, pad = (u[i + 2] >> 1) & 1;
+    if (ver === 1 || layer !== 1 || !bri || bri === 15 || sri === 3) { i++; continue; }
+    const rate = SR[ver][sri], v1 = ver === 3, len = Math.floor((v1 ? 144 : 72) * (v1 ? BR1 : BR2)[bri] * 1000 / rate) + pad;
+    if (!sr) { sr = rate; spf = v1 ? 1152 : 576; }
+    const tag = String.fromCharCode(...u.subarray(i + 4, i + 40));  // skip the Xing/Info header frame
+    if (!(offs.length === 0 && /Xing|Info/.test(tag))) offs.push(i);
+    i += len;
   }
-  if (musicOn || previewing) bgm.play().catch(() => {});
+  offs.push(Math.min(i, u.length));
+  return { bytes: u, offs, sr, spf };
+}
+function getSong(s) {
+  if (!songData[s.id]) songData[s.id] = fetch(encodeURIComponent(s.file)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(parseMp3).catch(e => { delete songData[s.id]; throw e; });
+  return songData[s.id];
+}
+const decode = (a, ab) => new Promise((res, rej) => { const p = a.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+
+function musicStopNow(fade) {
+  const a = actx, g = M.gain, nodes = M.nodes;
+  if (M.playing && g && M.song && a) M.pos[M.song.id] = Math.max(0, a.currentTime - M.t0);
+  M.gen++; M.playing = false; M.nodes = []; M.gain = null;
+  if (!g || !a) return renderSongs();
+  const t = a.currentTime;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade);
+  setTimeout(() => { nodes.forEach(n => { try { n.stop(); } catch (e) {} }); g.disconnect(); }, fade * 1000 + 100);
   renderSongs();
 }
-bgm.addEventListener('ended', nextSong);
-function clearFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; } bgm.volume = MUSIC_VOL; }
+async function musicPlay(s, fromSec = 0) {
+  const a = audio(); if (!a || !s) return;
+  musicStopNow(0.25);
+  const gen = M.gen; M.song = s; M.playing = true; renderSongs();
+  let d; try { d = await getSong(s); } catch (e) { if (gen === M.gen) { M.playing = false; renderSongs(); showToast && G && showToast('Could not load the music'); } return; }
+  if (gen !== M.gen) return;
+  const fpc = Math.max(1, Math.round(CHUNK_SEC * d.sr / d.spf)), total = d.offs.length - 1, secPerF = d.spf / d.sr;
+  if (fromSec >= total * secPerF - 1) fromSec = 0;
+  const g = a.createGain(); g.connect(a.destination); M.gain = g;
+  g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(MUSIC_VOL, a.currentTime + 0.8);
+  const startK = Math.floor(fromSec / secPerF / fpc);
+  M.t0 = a.currentTime + 0.15 - fromSec; M.next = startK; M.first = fromSec;
+  const pump = async () => {
+    if (gen !== M.gen || M.busy) return;
+    while (gen === M.gen && M.next * fpc < total && M.t0 + M.next * fpc * secPerF - a.currentTime < 12) {
+      M.busy = true;
+      const k = M.next, s0 = k * fpc, s1 = Math.min(total, s0 + fpc), f0 = Math.max(0, s0 - 10), f1 = Math.min(total, s1 + 4);
+      let buf; try { buf = await decode(a, d.bytes.slice(d.offs[f0], d.offs[f1]).buffer); } catch (e) { buf = null; }
+      M.busy = false;
+      if (gen !== M.gen) return;
+      M.next++;
+      if (!buf) continue;
+      const B = M.t0 + s0 * secPerF, E = M.t0 + s1 * secPerF, skip = (s0 - f0) * secPerF;
+      let st = B, off = skip;
+      if (k === startK && M.first > s0 * secPerF) { st = M.t0 + M.first; off = skip + (M.first - s0 * secPerF); }
+      const now = a.currentTime;
+      if (st < now) { off += now - st; st = now; }
+      if (off >= buf.duration) continue;
+      const src = a.createBufferSource(), cg = a.createGain(); src.buffer = buf; src.connect(cg).connect(g);
+      const last = s1 >= total, end = last ? E : E + XF;
+      if (k !== startK) { cg.gain.setValueAtTime(0, st); cg.gain.linearRampToValueAtTime(1, st + XF); }
+      if (!last) { cg.gain.setValueAtTime(1, E); cg.gain.linearRampToValueAtTime(0, E + XF); }
+      src.start(st, off, Math.max(0.01, end - st));
+      M.nodes.push(src); src.onended = () => { const i = M.nodes.indexOf(src); if (i >= 0) M.nodes.splice(i, 1); };
+    }
+    if (gen === M.gen && M.next * fpc >= total) {               // song finished: play the next one
+      const endT = M.t0 + total * secPerF;
+      setTimeout(() => { if (gen === M.gen) { M.pos[s.id] = 0; musicPlay(pickNextSong(s), 0); } }, Math.max(0, (endT - a.currentTime) * 1000 + 1200));
+      M.next = Infinity;
+    }
+  };
+  M.timer && clearInterval(M.timer);
+  M.timer = setInterval(() => { if (gen !== M.gen) return; pump(); }, 1000);
+  pump();
+}
+let songOrder = [], songPos = 0;
+function pickNextSong(prev) {
+  const fixed = songById(S.song); if (fixed) return fixed;
+  if (songPos >= songOrder.length) { songOrder = shuffle(SONGS.map((_, i) => i)); songPos = 0; if (SONGS.length > 1 && prev && SONGS[songOrder[0]] === prev) songOrder.push(songOrder.shift()); }
+  return SONGS[songOrder[songPos++]];
+}
+const songById = id => SONGS.find(s => s.id === id);
+function wantedSong() { return songById(S.song) || (M.song && SONGS.includes(M.song) ? M.song : pickNextSong()); }
+
 function musicStart() {               // called when a match begins
-  previewing = false; clearFade();
+  previewing = false;
   musicOn = !!(S.music && SONGS.length);
-  if (!musicOn) { bgm.pause(); return renderSongs(); }
-  const want = songById(S.song);
-  if (!curSong || (want && curSong !== want)) nextSong(); else bgm.play().catch(() => {});
-  renderSongs();
+  if (!musicOn) return musicStopNow(0.3);
+  const s = wantedSong();
+  if (!(M.playing && M.song === s)) musicPlay(s, M.pos[s.id] || 0);
 }
-function musicStop() {                // fade out
-  musicOn = false; previewing = false; clearFade();
-  let v = bgm.volume;
-  fadeTimer = setInterval(() => { v -= 0.04; if (v <= 0) { clearFade(); bgm.pause(); renderSongs(); } else bgm.volume = v; }, 60);
-}
+function musicStop() { musicOn = false; previewing = false; musicStopNow(1.2); }
 function previewSong(id) {            // ▶ button in Settings
   const s = songById(id) || SONGS[0];
-  if (previewing && curSong === s && !bgm.paused) { bgm.pause(); previewing = false; return renderSongs(); }
-  clearFade(); previewing = true; if (curSong !== s) loadSong(s);
-  bgm.play().catch(() => {}); renderSongs();
+  if (M.playing && M.song === s) { previewing = false; return musicStopNow(0.3); }
+  previewing = true; musicPlay(s, M.pos[s.id] || 0);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) bgm.pause(); else if (musicOn) bgm.play().catch(() => {}); });
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend(); else actx.resume();
+});
 function renderSongs() {
   const box = $('songList'); if (!box) return;
   const opts = (SONGS.length > 1 ? [{ id: 'all', title: 'All songs', artist: 'Shuffle' }] : []).concat(SONGS);
   const sel = songById(S.song) ? S.song : (SONGS.length > 1 ? 'all' : SONGS[0] && SONGS[0].id);
   box.classList.toggle('off', !S.music);
   box.innerHTML = opts.map(s => {
-    const playing = !bgm.paused && (previewing || musicOn) && curSong && curSong.id === s.id;
+    const playing = M.playing && M.song && M.song.id === s.id;
     return `<div class="song${s.id === sel ? ' sel' : ''}" data-song="${s.id}">
       <span class="radio"></span><span class="st"><b>${s.title}</b><small>${s.artist}</small></span>
       ${s.id === 'all' ? '' : `<button class="play${playing ? ' on' : ''}" data-play="${s.id}" aria-label="Listen">${playing ? '❚❚' : '▶'}</button>`}
     </div>`;
   }).join('');
 }
-bgm.addEventListener('play', renderSongs); bgm.addEventListener('pause', renderSongs);
 function chooseSong(id) {
   S.song = id; save();
-  if (musicOn || previewing) { const s = songById(id); if (s && curSong !== s) { loadSong(s); bgm.play().catch(() => {}); } }
+  const s = songById(id);
+  if ((musicOn || previewing) && s && M.song !== s) musicPlay(s, M.pos[s.id] || 0);
   renderSongs();
 }
 
@@ -960,7 +1038,7 @@ $('quitBtn').onclick = () => {
     { label: 'Resume', cls: 'green' },
     { label: S.muted ? '🔇 Sound effects: off' : '🔊 Sound effects: on', cls: 'blue', fn: () => { S.muted = !S.muted; save(); renderSettings(); } },
     { label: S.music ? '🎵 Kurdish music: on' : '🎵 Kurdish music: off', cls: S.music ? 'blue' : 'gray', fn: () => { S.music = !S.music; save(); renderSettings(); musicStart(); } },
-    ...(SONGS.length > 1 ? [{ label: '⏭ Next song', cls: 'gray', fn: () => { if (S.music) { S.song = 'all'; save(); musicOn = true; nextSong(); } } }] : []),
+    ...(SONGS.length > 1 ? [{ label: '⏭ Next song', cls: 'gray', fn: () => { if (S.music) { S.song = 'all'; save(); musicOn = true; const s = pickNextSong(M.song); M.pos[s.id] = 0; musicPlay(s, 0); } } }] : []),
     { label: 'Leave match', cls: 'red', fn: leaveMatch },
   ]);
 };
@@ -1029,7 +1107,7 @@ function renderMenu() {
 document.querySelectorAll('.tab[data-tab]').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab[data-tab]').forEach(o => o.classList.toggle('active', o === t));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.tab));
-  if (previewing && t.dataset.tab !== 'settings') { bgm.pause(); previewing = false; }
+  if (previewing && t.dataset.tab !== 'settings') { previewing = false; musicStopNow(0.4); }
 });
 function renderSettings() {
   $('setSound').classList.toggle('on', !S.muted);
@@ -1037,7 +1115,7 @@ function renderSettings() {
   renderSongs();
 }
 $('setSound').onclick = () => { S.muted = !S.muted; save(); renderSettings(); sfx('click'); };
-$('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { bgm.pause(); previewing = false; } renderSettings(); };
+$('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); };
 $('songList').addEventListener('click', e => {
   const play = e.target.closest('[data-play]'); if (play) { audio(); return previewSong(play.dataset.play); }
   const row = e.target.closest('[data-song]'); if (row && S.music) chooseSong(row.dataset.song);
