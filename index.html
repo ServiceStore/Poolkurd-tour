@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#14171c">
 <title>Poolkurd Tour — 8-Ball Pool</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="app">
@@ -61,6 +61,13 @@
 
     <div class="tabpane" id="pane-profile">
       <div class="profile">
+        <div class="photo-row">
+          <div class="avatar big" id="profileAvatar"></div>
+          <div class="photo-btns">
+            <label class="btn small blue">Change photo<input type="file" accept="image/*" id="photoInput" hidden></label>
+            <button class="btn small gray" id="photoRemove">Remove photo</button>
+          </div>
+        </div>
         <label>Player name
           <input id="nameInput" maxlength="14" autocomplete="off">
         </label>
@@ -73,19 +80,26 @@
   <!-- ================= GAME ================= -->
   <section id="game" class="screen">
     <header class="hud">
-      <div class="pl" id="hudP0">
-        <div class="avatar">🙂</div>
-        <div class="info"><div class="name"></div><div class="group"></div><div class="balls"></div></div>
-      </div>
-      <div class="center">
-        <div id="venueLabel"></div>
-        <div id="potLabel"></div>
+      <button class="hud-btn" id="cueBtn" aria-label="Choose cue">
+        <svg viewBox="0 0 40 26" aria-hidden="true"><g stroke-linecap="round">
+          <line x1="4" y1="22" x2="36" y2="4" stroke="#f6e2bd" stroke-width="3.2"/>
+          <line x1="4" y1="23" x2="36" y2="11" stroke="#e8c48f" stroke-width="3.2"/>
+          <line x1="4" y1="24" x2="36" y2="18" stroke="#d9a96a" stroke-width="3.2"/>
+          <line x1="33" y1="5.7" x2="36" y2="4" stroke="#3d8bff" stroke-width="3.2"/>
+          <line x1="33" y1="12.1" x2="36" y2="11" stroke="#3d8bff" stroke-width="3.2"/>
+          <line x1="33" y1="18.6" x2="36" y2="18" stroke="#3d8bff" stroke-width="3.2"/></g></svg>
+      </button>
+      <div class="pl left" id="hudP0">
+        <div class="info"><div class="name"></div><div class="balls"></div></div>
+        <div class="lvl"></div>
+        <div class="avatar"></div>
       </div>
       <div class="pl right" id="hudP1">
-        <div class="avatar">😎</div>
-        <div class="info"><div class="name"></div><div class="group"></div><div class="balls"></div></div>
+        <div class="avatar"></div>
+        <div class="lvl"></div>
+        <div class="info"><div class="name"></div><div class="balls"></div></div>
       </div>
-      <button id="quitBtn" aria-label="Leave match">✕</button>
+      <button class="hud-btn" id="quitBtn" aria-label="Menu"><span class="bars"><i></i><i></i><i></i></span></button>
     </header>
     <div class="playfield">
       <div class="power" id="power" title="Drag down to set power, release to shoot">
@@ -109,6 +123,6 @@
     </div>
   </div>
 </div>
-<script src="game.js?v=6"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

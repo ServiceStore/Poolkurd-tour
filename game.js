@@ -45,7 +45,7 @@ const VENUES = [
   { name: 'Crystal Palace',  tag: 'The grand final',     fee: 2500, prize: 5000, level: 10, err: 0.005, icon: '💎', bg: ['#2a8a86', '#071f22'] },
 ];
 const AI_NAMES = ['Rex', 'Mara', 'Dusty Jo', 'Vinnie', 'Lola', 'Hank', 'Ivy', 'Sol', 'Bruno', 'Kat', 'Otto', 'Nina'];
-const AI_FACES = ['😎', '🤠', '🧔', '👩‍🦰', '👨‍🦳', '🧑‍🎤', '🦊', '🐯'];
+const AV_COLORS = ['#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#27ae60', '#b7950b', '#a93226'];
 
 const CUES = [
   { id: 'oak',    name: 'Oak Classic',  price: 0,    c: ['#e3bb84', '#6d3f17'] },
@@ -66,7 +66,7 @@ const CLOTHS = [
 
 // ====================== SAVE DATA ======================
 const SAVE_KEY = 'poolkurdTourSave';
-const DEFAULT_SAVE = { name: 'Player', coins: 500, xp: 0, level: 1, wins: 0, losses: 0, streak: 0, bestStreak: 0, earned: 0,
+const DEFAULT_SAVE = { photo: null, name: 'Player', coins: 500, xp: 0, level: 1, wins: 0, losses: 0, streak: 0, bestStreak: 0, earned: 0,
   cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', muted: false, venue: 0 };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULT_SAVE));
 let S = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return fresh(); } })();
@@ -141,8 +141,10 @@ function newGame(mode, vi) {
   G = {
     mode, vi, venue: v, balls: rack(),
     players: mode === 'ai'
-      ? [{ name: S.name, group: null, ai: false, face: '🙂' }, { name: pick(AI_NAMES), group: null, ai: true, face: pick(AI_FACES) }]
-      : [{ name: 'Player 1', group: null, ai: false, face: '🙂' }, { name: 'Player 2', group: null, ai: false, face: '😃' }],
+      ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level },
+         { name: pick(AI_NAMES), group: null, ai: true, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) }]
+      : [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level },
+         { name: 'Player 2', group: null, ai: false, photo: null, color: '#c0392b', level: '' }],
     turn: Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
     shot: null, over: false, ai: null, drag: null,
@@ -428,39 +430,54 @@ function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x
 
 function drawTable() {
   const cloth = (CLOTHS.find(c => c.id === S.cloth) || CLOTHS[0]).c;
-  // wood rail
+  // shadow + golden wood rail
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 24 * scale * dpr; ctx.shadowOffsetY = 8 * scale * dpr;
   const wg = ctx.createLinearGradient(0, -RAIL, 0, TH + RAIL);
-  wg.addColorStop(0, '#7a4520'); wg.addColorStop(0.5, '#4a2710'); wg.addColorStop(1, '#7a4520');
-  ctx.fillStyle = wg; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, 28); ctx.fill();
-  ctx.strokeStyle = '#ffffff22'; ctx.lineWidth = 2; rrect(-RAIL + 3, -RAIL + 3, TW + 2 * RAIL - 6, TH + 2 * RAIL - 6, 25); ctx.stroke();
+  wg.addColorStop(0, '#e2b06c'); wg.addColorStop(0.08, '#c48a4a'); wg.addColorStop(0.5, '#b07638'); wg.addColorStop(0.92, '#c48a4a'); wg.addColorStop(1, '#8e5a26');
+  ctx.fillStyle = wg; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, 34); ctx.fill(); ctx.restore();
+  // wood grain
+  ctx.save(); rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, 34); ctx.clip();
+  ctx.strokeStyle = 'rgba(90,50,15,0.18)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 9; i++) {
+    const y = -RAIL + 5 + i * 4.2;
+    ctx.beginPath(); ctx.moveTo(-RAIL, y); ctx.bezierCurveTo(TW * 0.3, y + 3, TW * 0.6, y - 3, TW + RAIL, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-RAIL, TH + RAIL - 5 - i * 4.2); ctx.bezierCurveTo(TW * 0.4, TH + RAIL - 2 - i * 4.2, TW * 0.7, TH + RAIL - 8 - i * 4.2, TW + RAIL, TH + RAIL - 5 - i * 4.2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,240,210,0.45)'; ctx.lineWidth = 2; rrect(-RAIL + 2, -RAIL + 2, TW + 2 * RAIL - 4, TH + 2 * RAIL - 4, 32); ctx.stroke();
+  ctx.strokeStyle = 'rgba(70,35,10,0.6)'; ctx.lineWidth = 3; rrect(-20, -20, TW + 40, TH + 40, 8); ctx.stroke();
   // cushions
-  ctx.fillStyle = shade(cloth, -0.35); ctx.fillRect(-18, -18, TW + 36, TH + 36);
+  ctx.fillStyle = shade(cloth, -0.28); ctx.fillRect(-18, -18, TW + 36, TH + 36);
   // felt
   const fg = ctx.createRadialGradient(TW / 2, TH / 2, 40, TW / 2, TH / 2, TW * 0.65);
-  fg.addColorStop(0, shade(cloth, 0.12)); fg.addColorStop(1, shade(cloth, -0.15));
+  fg.addColorStop(0, shade(cloth, 0.14)); fg.addColorStop(1, shade(cloth, -0.12));
   ctx.fillStyle = fg; ctx.fillRect(0, 0, TW, TH);
-  // cushion nose highlight
   ctx.strokeStyle = shade(cloth, -0.5); ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const s of SEGS) { ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); }
-  // pockets
+  // pockets with chrome rims
   POCKETS.forEach((p, i) => {
     const side = i === 1 || i === 4, r = side ? 21 : 25;
     const px = side ? p.x : p.x < TW / 2 ? -6 : TW + 6, py = side ? (p.y < 0 ? -10 : TH + 10) : p.y < TH / 2 ? -6 : TH + 6;
-    ctx.fillStyle = '#c9a24a'; ctx.beginPath(); ctx.arc(px, py, r + 4, 0, Math.PI * 2); ctx.fill();
+    const cg = ctx.createRadialGradient(px - 4, py - 6, 2, px, py, r + 8);
+    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.55, '#c9cfd6'); cg.addColorStop(1, '#6f7882');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(px, py, r + 7, 0, Math.PI * 2); ctx.fill();
     const pg = ctx.createRadialGradient(px, py, 2, px, py, r);
-    pg.addColorStop(0, '#000'); pg.addColorStop(1, '#1a1a1a');
+    pg.addColorStop(0, '#000'); pg.addColorStop(0.8, '#0b0b0b'); pg.addColorStop(1, '#2a2a2a');
     ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
   });
-  // diamonds
-  ctx.fillStyle = '#efe2c2';
-  const dia = (x, y) => { ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 4, y); ctx.fill(); };
-  for (let i = 1; i < 8; i++) if (i !== 4) { dia(TW * i / 8, -RAIL / 2 - 6); dia(TW * i / 8, TH + RAIL / 2 + 6); }
-  for (let i = 1; i < 4; i++) { dia(-RAIL / 2 - 6, TH * i / 4); dia(TW + RAIL / 2 + 6, TH * i / 4); }
+  // diamond dots
+  const dot = (x, y) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(x + 0.8, y + 1, 4.6, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createRadialGradient(x - 1.5, y - 1.5, 0.5, x, y, 4.6); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#bfb6a5');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2); ctx.fill();
+  };
+  for (let i = 1; i < 8; i++) if (i !== 4) { dot(TW * i / 8, -RAIL / 2 - 6); dot(TW * i / 8, TH + RAIL / 2 + 6); }
+  for (let i = 1; i < 4; i++) { dot(-RAIL / 2 - 6, TH * i / 4); dot(TW + RAIL / 2 + 6, TH * i / 4); }
   // head string & foot spot
   ctx.fillStyle = '#ffffff40'; ctx.beginPath(); ctx.arc(FOOT.x, FOOT.y, 3, 0, Math.PI * 2); ctx.fill();
   if (G.breakShot && G.ballInHand) {
-    ctx.strokeStyle = '#ffffff40'; ctx.setLineDash([8, 8]); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(KITCHEN_X, 0); ctx.lineTo(KITCHEN_X, TH); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(KITCHEN_X, 0); ctx.lineTo(KITCHEN_X, TH); ctx.stroke();
   }
 }
 
@@ -707,24 +724,25 @@ function miniBall(n, done) {
   const bg = n > 8 ? `linear-gradient(#fbfbf2 0 28%, ${c} 28% 72%, #fbfbf2 72%)` : c;
   return `<span class="mb${done ? ' done' : ''}" style="background:${bg}" title="${n}"></span>`;
 }
+function setAvatar(el, p) {
+  el.innerHTML = ''; el.style.background = '';
+  if (p.photo) { const img = new Image(); img.alt = ''; img.src = p.photo; el.appendChild(img); }
+  else { el.textContent = ((p.name || '?').trim()[0] || '?').toUpperCase(); el.style.background = p.color || '#556'; }
+}
 function updateHUD() {
   if (!G) return;
   G.players.forEach((p, i) => {
     const el = $('hudP' + i);
     el.classList.toggle('active', G.turn === i && !G.over);
-    el.querySelector('.avatar').textContent = p.face;
+    setAvatar(el.querySelector('.avatar'), p);
+    el.querySelector('.lvl').textContent = p.level;
     el.querySelector('.name').textContent = p.name;
-    el.querySelector('.group').textContent = p.group ? p.group : (G.breakShot ? '' : 'open table');
-    let html = '';
+    const box = el.querySelector('.balls');
     if (p.group) {
       const nums = p.group === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
-      html = nums.map(n => miniBall(n, G.balls.find(b => b.n === n).potted)).join('');
-      if (remaining(p.group) === 0) html += miniBall(8, false);
-    }
-    el.querySelector('.balls').innerHTML = html;
+      box.innerHTML = nums.map(n => miniBall(n, G.balls.find(b => b.n === n).potted)).join('') + (remaining(p.group) === 0 ? miniBall(8, false) : '');
+    } else box.textContent = G.breakShot ? '' : 'open table';
   });
-  $('venueLabel').textContent = G.mode === 'ai' ? G.venue.name : 'Friendly match';
-  $('potLabel').textContent = G.mode === 'ai' ? `Prize ¢${fmt(G.venue.prize)}` : '';
 }
 
 function startMatch(mode, vi) {
@@ -739,13 +757,26 @@ function startMatch(mode, vi) {
   setPowerUI(0);
 }
 
-$('quitBtn').onclick = () => {
-  if (!G || G.over) return showScreen('menu');
+function leaveMatch() {
   const ai = G.mode === 'ai';
   showModal('Leave match?', ai ? '<p>Leaving counts as a loss and you lose your entry fee.</p>' : '<p>The match will end.</p>', [
     { label: 'Stay', cls: 'green' },
     { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; showScreen('menu'); } },
   ]);
+}
+$('quitBtn').onclick = () => {
+  if (!G || G.over) return showScreen('menu');
+  const body = G.mode === 'ai' ? `<p>Prize <b>¢${fmt(G.venue.prize)}</b></p>` : '<p>Friendly match</p>';
+  showModal(G.mode === 'ai' ? G.venue.name : 'Menu', body, [
+    { label: 'Resume', cls: 'green' },
+    { label: S.muted ? '🔇 Sound off' : '🔊 Sound on', cls: 'blue', fn: () => { S.muted = !S.muted; save(); } },
+    { label: 'Leave match', cls: 'red', fn: leaveMatch },
+  ]);
+};
+$('cueBtn').onclick = () => {
+  const owned = CUES.filter(c => S.cues.includes(c.id));
+  showModal('Your cues', owned.length > 1 ? '<p>Tap a cue to use it.</p>' : '<p>Buy more cues in the Shop.</p>',
+    owned.map(c => ({ label: (S.cue === c.id ? '✓ ' : '') + c.name, cls: S.cue === c.id ? 'green' : 'gray', fn: () => { S.cue = c.id; save(); } })));
 };
 
 // ----- menu -----
@@ -789,6 +820,8 @@ function renderShop() {
 }
 function renderProfile() {
   $('nameInput').value = S.name;
+  setAvatar($('profileAvatar'), { name: S.name, photo: S.photo, color: '#2f6fd8' });
+  $('photoRemove').style.display = S.photo ? '' : 'none';
   const games = S.wins + S.losses;
   const stats = [['Level', S.level], ['Coins', '¢' + fmt(S.coins)], ['Wins', S.wins], ['Losses', S.losses],
     ['Win rate', games ? Math.round(S.wins / games * 100) + '%' : '—'], ['Best streak', S.bestStreak],
@@ -823,6 +856,19 @@ $('pane-shop').addEventListener('click', e => {
   } else return;
   save(); renderMenu();
 });
+$('photoInput').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'), N = 160; c.width = c.height = N;
+    const s = Math.min(img.width, img.height);
+    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, N, N);
+    S.photo = c.toDataURL('image/jpeg', 0.85); save(); renderProfile(); URL.revokeObjectURL(url);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); showModal('Photo', '<p>That picture could not be opened.</p>', [{ label: 'OK' }]); };
+  img.src = url; e.target.value = '';
+});
+$('photoRemove').onclick = () => { S.photo = null; save(); renderProfile(); };
 $('nameInput').addEventListener('change', e => { S.name = e.target.value.trim().slice(0, 14) || 'Player'; save(); renderProfile(); });
 $('resetBtn').onclick = () => showModal('Reset progress?', '<p>All coins, levels, stats and items will be lost.</p>', [
   { label: 'Cancel', cls: 'green' },
