@@ -141,3 +141,25 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 #modalBody { line-height: 1.6; margin-bottom: 16px; }
 #modalBody b { color: #ffd23f; }
 .modal-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---------------- SPLASH ---------------- */
+#splash { position: fixed; inset: 0; z-index: 30; background: #12051c; overflow: hidden; transition: opacity .6s; }
+#splash.hide { opacity: 0; pointer-events: none; }
+.splash-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 12%;
+  animation: slowzoom 6s ease-out both; }
+@keyframes slowzoom { from { transform: scale(1.08); } to { transform: scale(1); } }
+@media (orientation: portrait) { .splash-bg { object-position: 22% 50%; } }
+@media (orientation: landscape) and (max-height: 500px) { .logo { font-size: 40px; } .splash-ui { gap: 6px; padding-bottom: 12px; } }
+.splash-shade { position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(18,5,28,0) 45%, rgba(18,5,28,.75) 75%, rgba(10,3,16,.95) 100%); }
+.splash-ui { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 16px 16px max(22px, env(safe-area-inset-bottom)); }
+.logo { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 6px; line-height: 1;
+  font-family: Impact, "Arial Black", "Trebuchet MS", sans-serif; font-size: clamp(38px, 9vw, 64px); letter-spacing: 1px; }
+.logo .l1 { color: #e11d2e; -webkit-text-stroke: 2px #fff; text-shadow: 0 4px 0 #6b0d15, 0 8px 18px #000; }
+.logo .l2 { color: #1f9d48; -webkit-text-stroke: 2px #fff; text-shadow: 0 4px 0 #0d4a22, 0 8px 18px #000; }
+.logo .l3 { flex-basis: 100%; text-align: center; color: #ffd23f; font-family: "Brush Script MT", "Segoe Script", cursive;
+  font-size: .55em; letter-spacing: 2px; text-shadow: 0 3px 8px #000; margin-top: 4px; }
+.loadbar { width: min(320px, 80vw); height: 14px; border-radius: 8px; background: #000a; border: 2px solid #c9a24a; overflow: hidden; }
+#loadFill { height: 100%; width: 0; background: linear-gradient(90deg, #e11d2e, #ffd23f, #1f9d48); transition: width .15s linear; }
+.loadtext { font-size: 13px; color: #ffe9a8; opacity: .85; text-shadow: 0 1px 4px #000; }

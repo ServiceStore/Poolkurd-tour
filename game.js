@@ -833,4 +833,23 @@ window.addEventListener('resize', () => { if (screen === 'game') { resize(); set
 if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') resize(); }).observe($('canvasWrap'));
 renderMenu();
 requestAnimationFrame(frame);
+
+// ----- splash / loading screen -----
+(() => {
+  const sp = $('splash'), fill = $('loadFill'), txt = $('loadText');
+  if (!sp) return;
+  const tips = ['Racking the balls…', 'Chalking the cue…', 'Polishing the table…', 'Ready!'];
+  const DUR = 3200, t0 = performance.now();
+  let done = false;
+  const close = () => { if (done) return; done = true; sp.classList.add('hide'); setTimeout(() => sp.remove(), 700); };
+  const tick = () => {
+    if (done) return;
+    const k = Math.min(1, (performance.now() - t0) / DUR);
+    fill.style.width = (k * 100) + '%';
+    txt.textContent = tips[Math.min(tips.length - 1, Math.floor(k * tips.length))];
+    if (k < 1) requestAnimationFrame(tick); else setTimeout(close, 350);
+  };
+  requestAnimationFrame(tick);
+  sp.addEventListener('click', () => { if ((performance.now() - t0) > 800) close(); });   // tap to skip
+})();
 })();
