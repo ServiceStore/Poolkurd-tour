@@ -68,7 +68,7 @@ const CLOTHS = [
 // ====================== SAVE DATA ======================
 const SAVE_KEY = 'poolkurdTourSave';
 const DEFAULT_SAVE = { photo: null, name: 'Player', coins: 500, xp: 0, level: 1, wins: 0, losses: 0, streak: 0, bestStreak: 0, earned: 0,
-  cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', muted: false, venue: 0 };
+  cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', muted: false, music: true, song: 'all', venue: 0 };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULT_SAVE));
 let S = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return fresh(); } })();
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
@@ -112,6 +112,69 @@ function sfx(kind, v = 1) {
   else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.18, 0.2, i * 0.12));
   else if (kind === 'lose') [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.22, 0.2, i * 0.15));
   else if (kind === 'coin') tone('square', 1200, 1800, 0.08, 0.08);
+}
+
+// ====================== KURDISH MUSIC ======================
+// Song files sit next to index.html. Add new songs to this list.
+const SONGS = [
+  { id: 'ha-gule', title: 'Ha Gule', artist: 'Zakaria', file: 'zakaria-ha-gule.mp3' },
+];
+const MUSIC_VOL = 0.4;
+const bgm = new Audio(); bgm.preload = 'none'; bgm.volume = MUSIC_VOL;
+let songOrder = [], songPos = 0, musicOn = false, curSong = null, previewing = false, fadeTimer = null;
+const songById = id => SONGS.find(s => s.id === id);
+function loadSong(s) { curSong = s; bgm.src = encodeURIComponent(s.file); }
+function nextSong() {
+  if (!SONGS.length) return;
+  const fixed = songById(S.song);
+  if (fixed) { if (curSong !== fixed) loadSong(fixed); bgm.currentTime = 0; }
+  else {
+    if (songPos >= songOrder.length) { songOrder = shuffle(SONGS.map((_, i) => i)); songPos = 0; }
+    loadSong(SONGS[songOrder[songPos++]]);
+  }
+  if (musicOn || previewing) bgm.play().catch(() => {});
+  renderSongs();
+}
+bgm.addEventListener('ended', nextSong);
+function clearFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; } bgm.volume = MUSIC_VOL; }
+function musicStart() {               // called when a match begins
+  previewing = false; clearFade();
+  musicOn = !!(S.music && SONGS.length);
+  if (!musicOn) { bgm.pause(); return renderSongs(); }
+  const want = songById(S.song);
+  if (!curSong || (want && curSong !== want)) nextSong(); else bgm.play().catch(() => {});
+  renderSongs();
+}
+function musicStop() {                // fade out
+  musicOn = false; previewing = false; clearFade();
+  let v = bgm.volume;
+  fadeTimer = setInterval(() => { v -= 0.04; if (v <= 0) { clearFade(); bgm.pause(); renderSongs(); } else bgm.volume = v; }, 60);
+}
+function previewSong(id) {            // ▶ button in Settings
+  const s = songById(id) || SONGS[0];
+  if (previewing && curSong === s && !bgm.paused) { bgm.pause(); previewing = false; return renderSongs(); }
+  clearFade(); previewing = true; if (curSong !== s) loadSong(s);
+  bgm.play().catch(() => {}); renderSongs();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) bgm.pause(); else if (musicOn) bgm.play().catch(() => {}); });
+function renderSongs() {
+  const box = $('songList'); if (!box) return;
+  const opts = (SONGS.length > 1 ? [{ id: 'all', title: 'All songs', artist: 'Shuffle' }] : []).concat(SONGS);
+  const sel = songById(S.song) ? S.song : (SONGS.length > 1 ? 'all' : SONGS[0] && SONGS[0].id);
+  box.classList.toggle('off', !S.music);
+  box.innerHTML = opts.map(s => {
+    const playing = !bgm.paused && (previewing || musicOn) && curSong && curSong.id === s.id;
+    return `<div class="song${s.id === sel ? ' sel' : ''}" data-song="${s.id}">
+      <span class="radio"></span><span class="st"><b>${s.title}</b><small>${s.artist}</small></span>
+      ${s.id === 'all' ? '' : `<button class="play${playing ? ' on' : ''}" data-play="${s.id}" aria-label="Listen">${playing ? '❚❚' : '▶'}</button>`}
+    </div>`;
+  }).join('');
+}
+bgm.addEventListener('play', renderSongs); bgm.addEventListener('pause', renderSongs);
+function chooseSong(id) {
+  S.song = id; save();
+  if (musicOn || previewing) { const s = songById(id); if (s && curSong !== s) { loadSong(s); bgm.play().catch(() => {}); } }
+  renderSongs();
 }
 
 // ====================== GAME STATE ======================
@@ -314,7 +377,7 @@ function endShot() {
 }
 
 function finish(winner, reason) {
-  G.over = true; G.phase = 'over'; updateHUD();
+  G.over = true; G.phase = 'over'; updateHUD(); musicStop();
   let title, body = `<p>${reason}</p>`, won = true;
   if (G.mode === 'ai') {
     won = winner === 0;
@@ -880,21 +943,24 @@ function startMatch(mode, vi) {
   showScreen('game');
   newGame(mode, vi);
   setPowerUI(0);
+  musicStart();
 }
 
 function leaveMatch() {
   const ai = G.mode === 'ai';
   showModal('Leave match?', ai ? '<p>Leaving counts as a loss and you lose your entry fee.</p>' : '<p>The match will end.</p>', [
     { label: 'Stay', cls: 'green' },
-    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; showScreen('menu'); } },
+    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); showScreen('menu'); } },
   ]);
 }
 $('quitBtn').onclick = () => {
-  if (!G || G.over) return showScreen('menu');
+  if (!G || G.over) { musicStop(); return showScreen('menu'); }
   const body = G.mode === 'ai' ? `<p>Prize <b>¢${fmt(G.venue.prize)}</b></p>` : '<p>Friendly match</p>';
   showModal(G.mode === 'ai' ? G.venue.name : 'Menu', body, [
     { label: 'Resume', cls: 'green' },
-    { label: S.muted ? '🔇 Sound off' : '🔊 Sound on', cls: 'blue', fn: () => { S.muted = !S.muted; save(); } },
+    { label: S.muted ? '🔇 Sound effects: off' : '🔊 Sound effects: on', cls: 'blue', fn: () => { S.muted = !S.muted; save(); renderSettings(); } },
+    { label: S.music ? '🎵 Kurdish music: on' : '🎵 Kurdish music: off', cls: S.music ? 'blue' : 'gray', fn: () => { S.music = !S.music; save(); renderSettings(); musicStart(); } },
+    ...(SONGS.length > 1 ? [{ label: '⏭ Next song', cls: 'gray', fn: () => { if (S.music) { S.song = 'all'; save(); musicOn = true; nextSong(); } } }] : []),
     { label: 'Leave match', cls: 'red', fn: leaveMatch },
   ]);
 };
@@ -910,7 +976,6 @@ function renderStats() {
   $('xpFill').style.width = (S.xp / xpNeeded(S.level) * 100) + '%';
   $('winsNum').textContent = fmt(S.wins);
   $('coinsNum').textContent = fmt(S.coins);
-  $('muteBtn').textContent = S.muted ? '🔇' : '🔊';
 }
 function renderTour() {
   const v = VENUES[S.venue], locked = S.level < v.level;
@@ -958,14 +1023,25 @@ function renderMenu() {
     S.coins += 100; save();
     setTimeout(() => showModal('Free coins!', '<p>You ran low, so here is <b>¢100</b> to get back on the tour.</p>', [{ label: 'Thanks!', cls: 'green' }]), 300);
   }
-  renderStats(); renderTour(); renderShop(); renderProfile();
+  renderStats(); renderTour(); renderShop(); renderProfile(); renderSettings();
 }
 
 document.querySelectorAll('.tab[data-tab]').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab[data-tab]').forEach(o => o.classList.toggle('active', o === t));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.tab));
+  if (previewing && t.dataset.tab !== 'settings') { bgm.pause(); previewing = false; }
 });
-$('muteBtn').onclick = () => { S.muted = !S.muted; save(); renderStats(); };
+function renderSettings() {
+  $('setSound').classList.toggle('on', !S.muted);
+  $('setMusic').classList.toggle('on', !!S.music);
+  renderSongs();
+}
+$('setSound').onclick = () => { S.muted = !S.muted; save(); renderSettings(); sfx('click'); };
+$('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { bgm.pause(); previewing = false; } renderSettings(); };
+$('songList').addEventListener('click', e => {
+  const play = e.target.closest('[data-play]'); if (play) { audio(); return previewSong(play.dataset.play); }
+  const row = e.target.closest('[data-song]'); if (row && S.music) chooseSong(row.dataset.song);
+});
 $('prevVenue').onclick = () => { S.venue = Math.max(0, S.venue - 1); save(); renderTour(); };
 $('nextVenue').onclick = () => { S.venue = Math.min(VENUES.length - 1, S.venue + 1); save(); renderTour(); };
 $('playWinBtn').onclick = () => { audio(); startMatch('ai', S.venue); };

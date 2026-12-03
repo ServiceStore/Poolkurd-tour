@@ -82,6 +82,29 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .stats-grid b { display: block; font-size: 20px; color: #ffd23f; }
 .profile .btn.red { align-self: center; }
 
+/* Settings */
+.settings { width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.settings h3 { margin: 8px 0 0; }
+.set-row { display: flex; align-items: center; gap: 12px; background: #00000066; border: 2px solid #333; border-radius: 14px; padding: 10px 12px; }
+.set-ic { font-size: 24px; }
+.set-txt { flex: 1; display: flex; flex-direction: column; }
+.set-txt small, .song small { font-size: 12px; opacity: .7; font-weight: normal; }
+.switch { width: 56px; height: 30px; border-radius: 15px; background: #555; position: relative; flex: none; transition: background .2s;
+  box-shadow: inset 0 2px 4px #0008; }
+.switch i { position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #eee;
+  box-shadow: 0 2px 4px #0008; transition: left .2s; }
+.switch.on { background: linear-gradient(#5cc44a, #2f8a22); }
+.switch.on i { left: 29px; }
+.song-list { display: flex; flex-direction: column; gap: 8px; }
+.song-list.off { opacity: .4; }
+.song { display: flex; align-items: center; gap: 12px; background: #00000066; border: 2px solid #333; border-radius: 14px; padding: 10px 12px; cursor: pointer; }
+.song.sel { border-color: #ffd23f; background: #ffd23f14; }
+.song .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #888; flex: none; }
+.song.sel .radio { border-color: #ffd23f; background: radial-gradient(#ffd23f 45%, transparent 50%); }
+.song .st { flex: 1; display: flex; flex-direction: column; }
+.song .play { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#4aa3ff, #1a5fc9); font-size: 14px; flex: none; }
+.song .play.on { background: linear-gradient(#ef5350, #a41f1f); }
+
 /* ---------------- GAME ---------------- */
 #game { background:
     linear-gradient(90deg, rgba(0,0,0,.45), rgba(0,0,0,0) 9%, rgba(0,0,0,0) 91%, rgba(0,0,0,.45)),
