@@ -150,7 +150,7 @@ function newGame(mode, vi) {
     shot: null, over: false, ai: null, drag: null,
   };
   updateHUD();
-  showToast(`${cur().name} breaks`);
+  showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Slide your power knob and let go to shoot', cur().ai ? 2000 : 4500);
 }
 
 // ====================== PHYSICS ======================
@@ -412,7 +412,6 @@ const isPortrait = () => window.innerHeight > window.innerWidth;
 const sv = (sx, sy) => rotated ? [-sy, sx] : [sx, sy];
 function resize() {
   rotated = isPortrait();
-  $('powerLabel').textContent = rotated ? 'PULL →' : 'PULL ↓';
   const wrap = $('canvasWrap'), w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
   const VW = rotated ? WORLD_H : WORLD_W, VH = rotated ? WORLD_W : WORLD_H;
@@ -569,6 +568,19 @@ function drawCue() {
   ctx.restore();
 }
 
+function drawPowerMeter() {
+  const c = cueBall(), v = G.power;
+  const [ox, oy] = sv(0, -R - 30);
+  ctx.save(); ctx.translate(c.x + ox, c.y + oy); if (rotated) ctx.rotate(Math.PI / 2);
+  const W = 90, H = 10;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; rrect(-W / 2 - 3, -H / 2 - 3, W + 6, H + 6, 8); ctx.fill();
+  const g = ctx.createLinearGradient(-W / 2, 0, W / 2, 0);
+  g.addColorStop(0, '#2fd15a'); g.addColorStop(0.55, '#f2d21a'); g.addColorStop(1, '#e53935');
+  ctx.fillStyle = g; rrect(-W / 2, -H / 2, W * v, H, 5); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText(Math.round(v * 100) + '%', 0, -H / 2 - 5);
+  ctx.restore();
+}
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -580,7 +592,7 @@ function draw() {
   const human = !cur().ai;
   if (aiming && (human || (G.ai && G.ai.stage === 'aim'))) drawGuide();
   for (const b of G.balls) if (!b.potted) drawBall(b);
-  if (aiming && G.ballInHand && human) {
+  if (aiming && G.ballInHand && human && G.drag !== 'pull') {
     const c = cueBall();
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.arc(c.x, c.y, R + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -590,6 +602,7 @@ function draw() {
     ctx.fillText('✋ drag', 0, 0); ctx.restore();
   }
   if (aiming && (human || (G.ai && G.ai.stage === 'aim')) && G.drag !== 'cue') drawCue();
+  if (aiming && human && G.drag === 'pull') drawPowerMeter();
 }
 
 // ====================== LOOP ======================
@@ -603,6 +616,7 @@ function frame(t) {
       if (G.balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) endShot();
     } else if (G.phase === 'aim' && !G.over && cur().ai) aiUpdate(dt);
     draw();
+    setPowerUI(G.phase === 'aim' ? G.power : 0);
   }
   requestAnimationFrame(frame);
 }
@@ -619,12 +633,21 @@ function toWorld(e) {
 const canAct = () => G && G.phase === 'aim' && !G.over && !cur().ai;
 function setAim(p) { const c = cueBall(); if (Math.hypot(p.x - c.x, p.y - c.y) > 4) G.aim = Math.atan2(p.y - c.y, p.x - c.x); }
 
+const PULL_RANGE = 230;   // how far (table units) you pull the cue back for full power
+let pullStart = 0;
+function alongAim(p) { const c = cueBall(); return (p.x - c.x) * Math.cos(G.aim) + (p.y - c.y) * Math.sin(G.aim); }
+function onCueStick(p) {
+  const c = cueBall(), dx = p.x - c.x, dy = p.y - c.y;
+  const along = dx * Math.cos(G.aim) + dy * Math.sin(G.aim), perp = -dx * Math.sin(G.aim) + dy * Math.cos(G.aim);
+  return along < -R * 1.6 && along > -R - 470 && Math.abs(perp) < 34;
+}
 canvas.addEventListener('pointerdown', e => {
   audio();
   if (!canAct()) return;
   const p = toWorld(e), c = cueBall();
   canvas.setPointerCapture(e.pointerId);
-  if (G.ballInHand && Math.hypot(p.x - c.x, p.y - c.y) < R * 3) G.drag = 'cue';
+  if (G.ballInHand && Math.hypot(p.x - c.x, p.y - c.y) < R * 2.6) G.drag = 'cue';
+  else if (onCueStick(p)) { G.drag = 'pull'; pullStart = alongAim(p); G.power = 0; }
   else { G.drag = 'aim'; setAim(p); }
 });
 canvas.addEventListener('pointermove', e => {
@@ -634,53 +657,63 @@ canvas.addEventListener('pointermove', e => {
     const kitchen = G.breakShot, c = cueBall();
     const x = clamp(p.x, R, kitchen ? KITCHEN_X : TW - R), y = clamp(p.y, R, TH - R);
     if (validCuePos(x, y, kitchen)) { c.x = x; c.y = y; }
-  } else if (G.drag === 'aim') setAim(p);
+  } else if (G.drag === 'pull') G.power = clamp((pullStart - alongAim(p)) / PULL_RANGE, 0, 1);
+  else if (G.drag === 'aim') setAim(p);
 });
-const endDrag = () => { if (G && (G.drag === 'aim' || G.drag === 'cue')) G.drag = null; };
+const endDrag = () => {
+  if (!G) return;
+  if (G.drag === 'pull') {
+    G.drag = null;
+    if (canAct() && G.power > 0.03) shoot(G.power); else G.power = 0;
+  } else if (G.drag === 'aim' || G.drag === 'cue') G.drag = null;
+};
 canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointercancel', () => { if (G) { if (G.drag === 'pull') G.power = 0; G.drag = null; } });
 canvas.addEventListener('wheel', e => { if (!canAct()) return; e.preventDefault(); G.aim += Math.sign(e.deltaY) * (e.shiftKey ? 0.02 : 0.003); }, { passive: false });
 
 // power bar
-const powerEl = $('power');
+// ----- power cues: left = player 1, right = player 2 -----
+const cues = [$('power'), $('power2')].map((el, i) => ({ el, i, knob: el.querySelector('.pc-knob'), fill: el.querySelector('.pc-fill'), shown: -1 }));
+function showPower(pc, v) {
+  v = clamp(v || 0, 0, 1);
+  if (Math.abs(v - pc.shown) < 0.002) return; pc.shown = v;
+  if (rotated) {
+    const travel = Math.max(0, pc.el.clientWidth - pc.knob.offsetWidth - 16);
+    pc.knob.style.transform = `translateX(${v * travel}px)`; pc.fill.style.width = (v * 100) + '%'; pc.fill.style.height = '100%';
+  } else {
+    const travel = Math.max(0, pc.el.clientHeight - pc.knob.offsetHeight - 12);
+    pc.knob.style.transform = `translateY(${v * travel}px)`; pc.fill.style.height = (v * 100) + '%'; pc.fill.style.width = '';
+  }
+}
 function setPowerUI(v) {
-  const f = $('powerFill');
-  if (rotated) { f.style.width = (v * 100) + '%'; f.style.height = '100%'; } else { f.style.height = (v * 100) + '%'; f.style.width = '100%'; }
+  for (const pc of cues) {
+    const mine = G && pc.i === G.turn && !G.over;
+    pc.el.classList.toggle('inactive', !mine);
+    showPower(pc, mine ? v : 0);
+  }
 }
-function powerFrom(e) {
-  const r = powerEl.getBoundingClientRect();
-  return rotated ? clamp((e.clientX - r.left) / r.width, 0, 1) : clamp((e.clientY - r.top) / r.height, 0, 1);
+let powerStart = null, powerCue = null;
+for (const pc of cues) {
+  const pos = e => {
+    const r = pc.el.getBoundingClientRect();
+    return rotated ? (e.clientX - r.left) / Math.max(1, r.width - pc.knob.offsetWidth) : (e.clientY - r.top) / Math.max(1, r.height - pc.knob.offsetHeight);
+  };
+  pc.el.addEventListener('pointerdown', e => {
+    audio(); if (!canAct() || G.turn !== pc.i) return;
+    powerCue = pc; powerStart = pos(e); pc.el.setPointerCapture(e.pointerId);
+    G.power = 0; G.drag = 'power';
+  });
+  pc.el.addEventListener('pointermove', e => {
+    if (powerCue !== pc || !canAct()) return;
+    G.power = clamp(pos(e) - powerStart, 0, 1);
+  });
+  pc.el.addEventListener('pointerup', () => {
+    if (powerCue !== pc) return; powerCue = null;
+    if (!canAct()) return;
+    if (G.power > 0.03) shoot(G.power); else { G.power = 0; G.drag = null; }
+  });
+  pc.el.addEventListener('pointercancel', () => { powerCue = null; if (G) { G.power = 0; G.drag = null; } });
 }
-let powerDrag = false, powerStartY = 0;
-powerEl.addEventListener('pointerdown', e => {
-  audio(); if (!canAct()) return;
-  powerDrag = true; powerStartY = powerFrom(e); powerEl.setPointerCapture(e.pointerId);
-  G.power = 0; G.drag = 'power'; setPowerUI(0);
-});
-powerEl.addEventListener('pointermove', e => {
-  if (!powerDrag || !canAct()) return;
-  G.power = clamp((powerFrom(e) - powerStartY) * 1.4, 0, 1); setPowerUI(G.power);
-});
-function powerUp() {
-  if (!powerDrag) return; powerDrag = false;
-  if (!canAct()) return;
-  if (G.power > 0.03) shoot(G.power); else { G.power = 0; G.drag = null; setPowerUI(0); }
-}
-powerEl.addEventListener('pointerup', powerUp);
-powerEl.addEventListener('pointercancel', () => { powerDrag = false; if (G) { G.power = 0; G.drag = null; } setPowerUI(0); });
-
-// fine aim strip
-const fineEl = $('fine'); let fineY = null;
-const fineAxis = e => rotated ? e.clientX : e.clientY;
-fineEl.addEventListener('pointerdown', e => { if (!canAct()) return; fineY = fineAxis(e); fineEl.setPointerCapture(e.pointerId); });
-fineEl.addEventListener('pointermove', e => {
-  if (fineY === null || !canAct()) return;
-  const p = fineAxis(e);
-  G.aim += (p - fineY) * 0.0015; fineY = p;
-  fineEl.style.backgroundPosition = rotated ? `${p % 9}px 0` : `0 ${p % 9}px`;
-});
-fineEl.addEventListener('pointerup', () => fineY = null);
-fineEl.addEventListener('pointercancel', () => fineY = null);
 
 // keyboard (desktop)
 let keyPower = null;
@@ -875,7 +908,7 @@ $('resetBtn').onclick = () => showModal('Reset progress?', '<p>All coins, levels
   { label: 'Reset', cls: 'red', fn: () => { S = fresh(); save(); renderMenu(); } },
 ]);
 
-window.addEventListener('resize', () => { if (screen === 'game') { resize(); setPowerUI(G ? G.power : 0); } });
+window.addEventListener('resize', () => { if (screen === 'game') { resize(); cues.forEach(pc => pc.shown = -1); } });
 if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') resize(); }).observe($('canvasWrap'));
 renderMenu();
 requestAnimationFrame(frame);
