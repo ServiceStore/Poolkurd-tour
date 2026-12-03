@@ -404,14 +404,20 @@ function aiUpdate(dt) {
 
 // ====================== RENDERING ======================
 const canvas = $('table'), ctx = canvas.getContext('2d');
-let scale = 1, dpr = 1;
+let scale = 1, dpr = 1, rotated = false;
+const isPortrait = () => window.innerHeight > window.innerWidth;
+// screen-space offset -> world-space offset (keeps light & shadows consistent when the table is upright)
+const sv = (sx, sy) => rotated ? [-sy, sx] : [sx, sy];
 function resize() {
+  rotated = isPortrait();
+  $('powerLabel').textContent = rotated ? 'PULL →' : 'PULL ↓';
   const wrap = $('canvasWrap'), w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
-  scale = Math.min(w / WORLD_W, h / WORLD_H);
+  const VW = rotated ? WORLD_H : WORLD_W, VH = rotated ? WORLD_W : WORLD_H;
+  scale = Math.min(w / VW, h / VH);
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  canvas.style.width = WORLD_W * scale + 'px'; canvas.style.height = WORLD_H * scale + 'px';
-  canvas.width = Math.round(WORLD_W * scale * dpr); canvas.height = Math.round(WORLD_H * scale * dpr);
+  canvas.style.width = VW * scale + 'px'; canvas.style.height = VH * scale + 'px';
+  canvas.width = Math.round(VW * scale * dpr); canvas.height = Math.round(VH * scale * dpr);
 }
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -460,19 +466,25 @@ function drawTable() {
 
 function drawBall(b) {
   const { x, y, n } = b;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 4, R, R * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  const [shx, shy] = sv(3, 4);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x + shx, y + shy, R * 0.95, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.clip();
-  if (n > 8) { ctx.fillStyle = '#fbfbf2'; ctx.fillRect(x - R, y - R, 2 * R, 2 * R); ctx.fillStyle = colorOf(n); ctx.fillRect(x - R, y - R * 0.55, 2 * R, R * 1.1); }
+  if (n > 8) {
+    ctx.fillStyle = '#fbfbf2'; ctx.fillRect(x - R, y - R, 2 * R, 2 * R); ctx.fillStyle = colorOf(n);
+    if (rotated) ctx.fillRect(x - R * 0.55, y - R, R * 1.1, 2 * R); else ctx.fillRect(x - R, y - R * 0.55, 2 * R, R * 1.1);
+  }
   else { ctx.fillStyle = colorOf(n); ctx.fillRect(x - R, y - R, 2 * R, 2 * R); }
   if (n > 0) {
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, R * 0.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#111'; ctx.font = `bold ${n > 9 ? 8 : 9}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(n, x, y + 0.5);
+    ctx.save(); ctx.translate(x, y); if (rotated) ctx.rotate(Math.PI / 2);
+    ctx.fillText(n, 0, 0.5); ctx.restore();
   }
   const dg = ctx.createRadialGradient(x, y, R * 0.4, x, y, R);
   dg.addColorStop(0, 'rgba(0,0,0,0)'); dg.addColorStop(1, 'rgba(0,0,0,0.38)');
   ctx.fillStyle = dg; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-  const hg = ctx.createRadialGradient(x - R * 0.4, y - R * 0.45, 0, x - R * 0.4, y - R * 0.45, R * 0.75);
+  const [hx, hy] = sv(-R * 0.4, -R * 0.45);
+  const hg = ctx.createRadialGradient(x + hx, y + hy, 0, x + hx, y + hy, R * 0.75);
   hg.addColorStop(0, 'rgba(255,255,255,0.75)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = hg; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
   ctx.restore();
@@ -544,7 +556,8 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const k = scale * dpr;
-  ctx.setTransform(k, 0, 0, k, RAIL * k, RAIL * k);
+  if (rotated) ctx.setTransform(0, -k, k, 0, RAIL * k, (WORLD_W - RAIL) * k);   // head of table at the bottom
+  else ctx.setTransform(k, 0, 0, k, RAIL * k, RAIL * k);
   drawTable();
   const aiming = G.phase === 'aim' && !G.over && !cueBall().potted;
   const human = !cur().ai;
@@ -555,7 +568,9 @@ function draw() {
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.arc(c.x, c.y, R + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center';
-    ctx.fillText('✋ drag', c.x, c.y - R - 14);
+    const [lx, ly] = sv(0, -R - 14);
+    ctx.save(); ctx.translate(c.x + lx, c.y + ly); if (rotated) ctx.rotate(Math.PI / 2);
+    ctx.fillText('✋ drag', 0, 0); ctx.restore();
   }
   if (aiming && (human || (G.ai && G.ai.stage === 'aim')) && G.drag !== 'cue') drawCue();
 }
@@ -578,6 +593,10 @@ function frame(t) {
 // ====================== INPUT ======================
 function toWorld(e) {
   const r = canvas.getBoundingClientRect();
+  if (rotated) {
+    const X = (e.clientX - r.left) / r.width * WORLD_H, Y = (e.clientY - r.top) / r.height * WORLD_W;
+    return { x: WORLD_W - RAIL - Y, y: X - RAIL };
+  }
   return { x: (e.clientX - r.left) / r.width * WORLD_W - RAIL, y: (e.clientY - r.top) / r.height * WORLD_H - RAIL };
 }
 const canAct = () => G && G.phase === 'aim' && !G.over && !cur().ai;
@@ -607,8 +626,14 @@ canvas.addEventListener('wheel', e => { if (!canAct()) return; e.preventDefault(
 
 // power bar
 const powerEl = $('power');
-function setPowerUI(v) { $('powerFill').style.height = (v * 100) + '%'; }
-function powerFrom(e) { const r = powerEl.getBoundingClientRect(); return clamp((e.clientY - r.top) / r.height, 0, 1); }
+function setPowerUI(v) {
+  const f = $('powerFill');
+  if (rotated) { f.style.width = (v * 100) + '%'; f.style.height = '100%'; } else { f.style.height = (v * 100) + '%'; f.style.width = '100%'; }
+}
+function powerFrom(e) {
+  const r = powerEl.getBoundingClientRect();
+  return rotated ? clamp((e.clientX - r.left) / r.width, 0, 1) : clamp((e.clientY - r.top) / r.height, 0, 1);
+}
 let powerDrag = false, powerStartY = 0;
 powerEl.addEventListener('pointerdown', e => {
   audio(); if (!canAct()) return;
@@ -629,11 +654,13 @@ powerEl.addEventListener('pointercancel', () => { powerDrag = false; if (G) { G.
 
 // fine aim strip
 const fineEl = $('fine'); let fineY = null;
-fineEl.addEventListener('pointerdown', e => { if (!canAct()) return; fineY = e.clientY; fineEl.setPointerCapture(e.pointerId); });
+const fineAxis = e => rotated ? e.clientX : e.clientY;
+fineEl.addEventListener('pointerdown', e => { if (!canAct()) return; fineY = fineAxis(e); fineEl.setPointerCapture(e.pointerId); });
 fineEl.addEventListener('pointermove', e => {
   if (fineY === null || !canAct()) return;
-  G.aim += (e.clientY - fineY) * 0.0015; fineY = e.clientY;
-  fineEl.style.backgroundPositionY = (e.clientY % 9) + 'px';
+  const p = fineAxis(e);
+  G.aim += (p - fineY) * 0.0015; fineY = p;
+  fineEl.style.backgroundPosition = rotated ? `${p % 9}px 0` : `0 ${p % 9}px`;
 });
 fineEl.addEventListener('pointerup', () => fineY = null);
 fineEl.addEventListener('pointercancel', () => fineY = null);
@@ -802,7 +829,7 @@ $('resetBtn').onclick = () => showModal('Reset progress?', '<p>All coins, levels
   { label: 'Reset', cls: 'red', fn: () => { S = fresh(); save(); renderMenu(); } },
 ]);
 
-window.addEventListener('resize', () => { if (screen === 'game') resize(); });
+window.addEventListener('resize', () => { if (screen === 'game') { resize(); setPowerUI(G ? G.power : 0); } });
 if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') resize(); }).observe($('canvasWrap'));
 renderMenu();
 requestAnimationFrame(frame);

@@ -118,11 +118,18 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   padding: 8px 16px; border-radius: 20px; font-weight: bold; font-size: 15px; opacity: 0; transition: opacity .25s;
   pointer-events: none; text-align: center; max-width: 90%; }
 .toast.show { opacity: 1; }
-.portrait-hint { display: none; text-align: center; font-size: 13px; padding: 6px; color: #ffd23f; }
-@media (orientation: portrait) and (max-width: 800px) {
-  .portrait-hint { display: block; }
-  .power, .fine { width: 38px; }
+/* Portrait: upright table, controls at the bottom for the thumb */
+@media (orientation: portrait) {
   .hud .center { display: none; }
+  .playfield { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: 1fr 56px;
+    grid-template-areas: "table table" "power fine"; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .canvas-wrap { grid-area: table; min-height: 0; }
+  .power { grid-area: power; width: auto; height: 56px; background: linear-gradient(#2b2f36, #1a1d22); }
+  .power-fill { top: 0; bottom: 0; left: 0; height: 100%; width: 0;
+    background: linear-gradient(90deg, #2fd15a, #f2d21a 55%, #e53935); }
+  .power span { writing-mode: horizontal-tb; font-size: 12px; }
+  .fine { grid-area: fine; width: auto; height: 56px; background: repeating-linear-gradient(90deg, #2b2f36 0 6px, #15181c 6px 9px); }
+  .fine span br { display: none; }
 }
 
 /* ---------------- MODAL ---------------- */
