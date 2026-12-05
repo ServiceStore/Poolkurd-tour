@@ -3,9 +3,11 @@
 (() => {
 // ====================== CONFIG ======================
 const TW = 1000, TH = 500;           // playfield (cushion nose to cushion nose)
-const R = 12;                        // ball radius
-const RAIL = 46;                     // wooden rail thickness
-const WORLD_W = TW + RAIL * 2, WORLD_H = TH + RAIL * 2;
+const R = 15;                        // ball radius
+const CM = 40, SM = 31, J = 22;      // corner/side pocket mouth sizes, cushion depth
+const RAIL = 84;                     // rail thickness (cushion + wood)
+const RACK_H = 56;                   // space under the table for the ball-return racks
+const WORLD_W = TW + RAIL * 2, WORLD_H = TH + RAIL * 2 + RACK_H;
 const MAX_SPEED = 2300;
 const FRIC_C = 150, FRIC_K = 0.6;    // rolling resistance: dv/dt = -(C + K v)
 const BALL_E = 0.95, CUSH_E = 0.78;
@@ -14,27 +16,29 @@ const KITCHEN_X = TW * 0.25;
 const HEAD = { x: TW * 0.25, y: TH / 2 }, FOOT = { x: TW * 0.73, y: TH / 2 };
 
 const POCKETS = [
-  { x: -4, y: -4, r: 27 }, { x: TW / 2, y: -12, r: 22 }, { x: TW + 4, y: -4, r: 27 },
-  { x: -4, y: TH + 4, r: 27 }, { x: TW / 2, y: TH + 12, r: 22 }, { x: TW + 4, y: TH + 4, r: 27 },
+  { x: -6, y: -6, r: 34 }, { x: TW / 2, y: -16, r: 28 }, { x: TW + 6, y: -6, r: 34 },
+  { x: -6, y: TH + 6, r: 34 }, { x: TW / 2, y: TH + 16, r: 28 }, { x: TW + 6, y: TH + 6, r: 34 },
 ];
 const POCKET_AIM = [
-  { x: 4, y: 4 }, { x: TW / 2, y: -4 }, { x: TW - 4, y: 4 },
-  { x: 4, y: TH - 4 }, { x: TW / 2, y: TH + 4 }, { x: TW - 4, y: TH - 4 },
+  { x: 5, y: 5 }, { x: TW / 2, y: -5 }, { x: TW - 5, y: 5 },
+  { x: 5, y: TH - 5 }, { x: TW / 2, y: TH + 5 }, { x: TW - 5, y: TH - 5 },
 ];
 
 // Cushion segments [x1,y1,x2,y2] incl. angled pocket jaws
 const SEGS = (() => {
-  const s = [], cm = 30, sm = 24, j = 18;
-  const top = [[cm - j, -j, cm, 0], [cm, 0, TW / 2 - sm, 0], [TW / 2 - sm, 0, TW / 2 - sm + 5, -j],
-    [TW / 2 + sm - 5, -j, TW / 2 + sm, 0], [TW / 2 + sm, 0, TW - cm, 0], [TW - cm, 0, TW - cm + j, -j]];
+  const s = [], cm = CM, sm = SM, j = J;
+  const top = [[cm - j, -j, cm, 0], [cm, 0, TW / 2 - sm, 0], [TW / 2 - sm, 0, TW / 2 - sm + 6, -j],
+    [TW / 2 + sm - 6, -j, TW / 2 + sm, 0], [TW / 2 + sm, 0, TW - cm, 0], [TW - cm, 0, TW - cm + j, -j]];
   for (const g of top) { s.push(g); s.push([g[0], TH - g[1], g[2], TH - g[3]]); }
   const left = [[-j, cm - j, 0, cm], [0, cm, 0, TH - cm], [0, TH - cm, -j, TH - cm + j]];
   for (const g of left) { s.push(g); s.push([TW - g[0], g[1], TW - g[2], g[3]]); }
   return s;
 })();
 
-const BALL_COLORS = { 1: '#f4c20d', 2: '#1d4ed8', 3: '#dc2626', 4: '#7e22ce', 5: '#f97316', 6: '#15803d', 7: '#7f1d1d', 8: '#111111' };
-const colorOf = n => n === 0 ? '#fbfbf2' : BALL_COLORS[n > 8 ? n - 8 : n];
+// Classic pub style: 7 red balls (1-7), 7 yellow balls (9-15) and one black ball (8).
+const RED = '#c0172f', YELLOW = '#f3c21b', BLACK = '#151515';
+const colorOf = n => n === 0 ? '#fbfbf2' : n === 8 ? BLACK : n < 8 ? RED : YELLOW;
+const groupName = g => g === 'solids' ? 'REDS' : g === 'stripes' ? 'YELLOWS' : '';
 const groupOf = n => n === 8 ? 'eight' : n < 8 ? 'solids' : 'stripes';
 
 const VENUES = [
@@ -57,7 +61,7 @@ const CUES = [
   { id: 'gold',   name: 'Golden Era',   price: 5000, c: ['#fff3c4', '#c79100'] },
 ];
 const CLOTHS = [
-  { id: 'green',  name: 'Classic Green', price: 0,    c: '#2e8b3e' },
+  { id: 'green',  name: 'Classic Green', price: 0,    c: '#2f9b36' },
   { id: 'blue',   name: 'Tournament Blue', price: 200, c: '#1f5fa8' },
   { id: 'red',    name: 'Casino Red',    price: 500,  c: '#9b2230' },
   { id: 'purple', name: 'Royal Purple',  price: 900,  c: '#5b2a8f' },
@@ -291,7 +295,7 @@ function newGame(mode, vi) {
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
     shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0,
   };
-  trayShown[0] = []; trayShown[1] = []; $('tray0').dataset.key = $('tray1').dataset.key = '-';
+  racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
   showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Slide your power knob and let go to shoot', cur().ai ? 2000 : 4500);
 }
@@ -447,7 +451,7 @@ function endShot() {
   const np = cur();
   let msg = '';
   if (foul) msg = `Foul: ${reason}! ${np.name} has ball in hand`;
-  else if (assigned) msg = `${p.name} is ${p.group.toUpperCase()}`;
+  else if (assigned) msg = `${p.name} is ${groupName(p.group)}`;
   else if (!keep) msg = `${np.name}'s turn`;
   if (msg) showToast(msg);
   G.phase = 'aim'; G.ai = null; G.shot = null;
@@ -577,6 +581,12 @@ function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   canvas.style.width = VW * scale + 'px'; canvas.style.height = VH * scale + 'px';
   canvas.width = Math.round(VW * scale * dpr); canvas.height = Math.round(VH * scale * dpr);
+  // spin ball sits in the gap between the two racks, under the middle of the table
+  const wx = TW / 2, wy = TH + RAIL + RACK_H / 2 - 1;
+  const cx = rotated ? (wy + RAIL) * scale : (wx + RAIL) * scale, cy = rotated ? (WORLD_W - RAIL - wx) * scale : (wy + RAIL) * scale;
+  const size = clamp(RACK_H * scale * 1.15, 32, 48), btn = $('spinBtn');
+  btn.style.width = btn.style.height = size + 'px';
+  btn.style.left = (canvas.offsetLeft + cx - size / 2) + 'px'; btn.style.top = (canvas.offsetTop + cy - size / 2) + 'px';
 }
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -585,83 +595,262 @@ function shade(hex, f) {
 }
 function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 
+// ----- table: thick orange wood rails, big white pocket rings, bright green cloth -----
+const RAIL_R = 72;                    // roundness of the outer table corners
+let woodCache = null;
+function woodPattern() {
+  // Wood is drawn once into an off-screen picture, then reused every frame.
+  if (woodCache) return woodCache;
+  const W = 600, H = 120, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const base = g.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, '#cf8248'); base.addColorStop(0.5, '#c2733c'); base.addColorStop(1, '#cf8248');
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // long wavy grain lines
+  for (let i = 0; i < 46; i++) {
+    const y0 = rnd() * H, amp = 1 + rnd() * 5, f = (1 + Math.floor(rnd() * 3)) * Math.PI * 2 / W, ph = rnd() * 6;
+    g.strokeStyle = rnd() < 0.65 ? `rgba(105,45,14,${0.45 + rnd() * 0.35})` : `rgba(245,180,120,${0.3 + rnd() * 0.3})`;
+    g.lineWidth = 0.6 + rnd() * 1.4; g.beginPath();
+    for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  // a few knots with rings
+  for (let k = 0; k < 4; k++) {
+    const kx = 60 + rnd() * (W - 120), ky = 20 + rnd() * (H - 40);
+    for (let r = 2; r < 16; r += 3) {
+      g.strokeStyle = `rgba(110,48,16,${0.5 - r / 40})`; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(kx, ky, r * 2.4, r * 0.8, 0, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  woodCache = ctx.createPattern(c, 'repeat');
+  return woodCache;
+}
+function cushionPolys() {
+  const cm = CM, sm = SM, j = J;
+  const tl = [[cm - j, -j], [cm, 0], [TW / 2 - sm, 0], [TW / 2 - sm + 6, -j]];
+  const tr = [[TW / 2 + sm - 6, -j], [TW / 2 + sm, 0], [TW - cm, 0], [TW - cm + j, -j]];
+  const lf = [[-j, cm - j], [0, cm], [0, TH - cm], [-j, TH - cm + j]];
+  const flipY = p => p.map(([x, y]) => [x, TH - y]), flipX = p => p.map(([x, y]) => [TW - x, y]);
+  return [tl, tr, flipY(tl), flipY(tr), lf, flipX(lf)];
+}
+let feltCache = null;
+function feltPattern() {
+  // fine cloth texture (tiny light/dark specks), made once
+  if (feltCache) return feltCache;
+  const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d');
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1400; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)'; g.fillRect(rnd() * 96, rnd() * 96, 1, 1); }
+  return (feltCache = ctx.createPattern(c, 'repeat'));
+}
+function railClip(side) {           // 0 top, 1 bottom, 2 left, 3 right: trapezoid of each rail
+  ctx.beginPath();
+  if (side === 0) { ctx.moveTo(-RAIL, -RAIL); ctx.lineTo(TW + RAIL, -RAIL); ctx.lineTo(TW + J, -J); ctx.lineTo(-J, -J); }
+  if (side === 1) { ctx.moveTo(-RAIL, TH + RAIL); ctx.lineTo(TW + RAIL, TH + RAIL); ctx.lineTo(TW + J, TH + J); ctx.lineTo(-J, TH + J); }
+  if (side === 2) { ctx.moveTo(-RAIL, -RAIL); ctx.lineTo(-J, -J); ctx.lineTo(-J, TH + J); ctx.lineTo(-RAIL, TH + RAIL); }
+  if (side === 3) { ctx.moveTo(TW + RAIL, -RAIL); ctx.lineTo(TW + J, -J); ctx.lineTo(TW + J, TH + J); ctx.lineTo(TW + RAIL, TH + RAIL); }
+  ctx.closePath();
+}
 function drawTable() {
   const cloth = (CLOTHS.find(c => c.id === S.cloth) || CLOTHS[0]).c;
-  // shadow + golden wood rail
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 24 * scale * dpr; ctx.shadowOffsetY = 8 * scale * dpr;
-  const wg = ctx.createLinearGradient(0, -RAIL, 0, TH + RAIL);
-  wg.addColorStop(0, '#e2b06c'); wg.addColorStop(0.08, '#c48a4a'); wg.addColorStop(0.5, '#b07638'); wg.addColorStop(0.92, '#c48a4a'); wg.addColorStop(1, '#8e5a26');
-  ctx.fillStyle = wg; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, 34); ctx.fill(); ctx.restore();
-  // wood grain
-  ctx.save(); rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, 34); ctx.clip();
-  ctx.strokeStyle = 'rgba(90,50,15,0.18)'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 9; i++) {
-    const y = -RAIL + 5 + i * 4.2;
-    ctx.beginPath(); ctx.moveTo(-RAIL, y); ctx.bezierCurveTo(TW * 0.3, y + 3, TW * 0.6, y - 3, TW + RAIL, y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-RAIL, TH + RAIL - 5 - i * 4.2); ctx.bezierCurveTo(TW * 0.4, TH + RAIL - 2 - i * 4.2, TW * 0.7, TH + RAIL - 8 - i * 4.2, TW + RAIL, TH + RAIL - 5 - i * 4.2); ctx.stroke();
+  // table shadow on the floor
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 34 * scale * dpr; ctx.shadowOffsetY = 12 * scale * dpr;
+  ctx.fillStyle = '#b86a35'; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.fill(); ctx.restore();
+  // wood rails, grain running along each rail, with a rounded (bevelled) look
+  const wood = woodPattern();
+  ctx.save(); rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.clip();
+  for (let side = 0; side < 4; side++) {
+    ctx.save(); railClip(side); ctx.clip();
+    ctx.fillStyle = wood;
+    if (side < 2) { ctx.translate(side ? 140 : 0, side ? TH + J : -RAIL); ctx.fillRect(-RAIL - 200, -10, TW + 2 * RAIL + 400, RAIL + 10); }
+    else { ctx.translate(side === 2 ? -J : TW + RAIL, side === 2 ? 60 : -40); ctx.rotate(Math.PI / 2); ctx.fillRect(-RAIL - 200, -10, TH + 2 * RAIL + 400, RAIL + 10); }
+    ctx.restore();
+    // bevel: dark outer lip, bright ridge, soft shade toward the cushion
+    ctx.save(); railClip(side); ctx.clip();
+    const w = RAIL - J;
+    const pts = [[0, -RAIL, 0, -J], [0, TH + RAIL, 0, TH + J], [-RAIL, 0, -J, 0], [TW + RAIL, 0, TW + J, 0]][side];
+    const bg = ctx.createLinearGradient(...pts);
+    bg.addColorStop(0, 'rgba(60,20,0,0.55)'); bg.addColorStop(0.1, 'rgba(255,220,170,0.28)'); bg.addColorStop(0.22, 'rgba(255,220,170,0.08)');
+    bg.addColorStop(0.75, 'rgba(0,0,0,0)'); bg.addColorStop(1, 'rgba(50,15,0,0.45)');
+    ctx.fillStyle = bg; ctx.fillRect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL);
+    ctx.restore();
   }
   ctx.restore();
-  ctx.strokeStyle = 'rgba(255,240,210,0.45)'; ctx.lineWidth = 2; rrect(-RAIL + 2, -RAIL + 2, TW + 2 * RAIL - 4, TH + 2 * RAIL - 4, 32); ctx.stroke();
-  ctx.strokeStyle = 'rgba(70,35,10,0.6)'; ctx.lineWidth = 3; rrect(-20, -20, TW + 40, TH + 40, 8); ctx.stroke();
-  // cushions
-  ctx.fillStyle = shade(cloth, -0.28); ctx.fillRect(-18, -18, TW + 36, TH + 36);
-  // felt
-  const fg = ctx.createRadialGradient(TW / 2, TH / 2, 40, TW / 2, TH / 2, TW * 0.65);
+  ctx.strokeStyle = 'rgba(55,20,3,0.85)'; ctx.lineWidth = 3; rrect(-RAIL + 1.5, -RAIL + 1.5, TW + 2 * RAIL - 3, TH + 2 * RAIL - 3, RAIL_R - 1.5); ctx.stroke();
+  ctx.fillStyle = 'rgba(45,15,2,0.85)'; ctx.fillRect(-J - 3, -J - 3, TW + 2 * J + 6, TH + 2 * J + 6);     // seam between wood and cushions
+  // green cloth with a soft light in the middle and fine texture
+  const fg = ctx.createRadialGradient(TW / 2, TH / 2, 40, TW / 2, TH / 2, TW * 0.6);
   fg.addColorStop(0, shade(cloth, 0.14)); fg.addColorStop(1, shade(cloth, -0.12));
-  ctx.fillStyle = fg; ctx.fillRect(0, 0, TW, TH);
-  ctx.strokeStyle = shade(cloth, -0.5); ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.fillStyle = fg; ctx.fillRect(-J, -J, TW + 2 * J, TH + 2 * J);
+  ctx.fillStyle = feltPattern(); ctx.fillRect(-J, -J, TW + 2 * J, TH + 2 * J);
+  // cushions
+  for (const poly of cushionPolys()) {
+    ctx.beginPath(); poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+    ctx.fillStyle = shade(cloth, 0.04); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 3; ctx.strokeRect(-J + 2, -J + 2, TW + 2 * J - 4, TH + 2 * J - 4);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = shade(cloth, -0.4); ctx.lineWidth = 3;
   for (const s of SEGS) { ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); }
-  // pockets with chrome rims
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, TW, TH); ctx.clip();
+  ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = 14; ctx.strokeRect(-4, -4, TW + 8, TH + 8); ctx.restore();
+  // pockets: big white rings with deep black holes
   POCKETS.forEach((p, i) => {
-    const side = i === 1 || i === 4, r = side ? 21 : 25;
-    const px = side ? p.x : p.x < TW / 2 ? -6 : TW + 6, py = side ? (p.y < 0 ? -10 : TH + 10) : p.y < TH / 2 ? -6 : TH + 6;
-    const cg = ctx.createRadialGradient(px - 4, py - 6, 2, px, py, r + 8);
-    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.55, '#c9cfd6'); cg.addColorStop(1, '#6f7882');
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(px, py, r + 7, 0, Math.PI * 2); ctx.fill();
-    const pg = ctx.createRadialGradient(px, py, 2, px, py, r);
-    pg.addColorStop(0, '#000'); pg.addColorStop(0.8, '#0b0b0b'); pg.addColorStop(1, '#2a2a2a');
-    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    const side = i === 1 || i === 4;
+    const ring = side ? 46 : 56, hole = p.r + 4;
+    const [sx, sy] = sv(3, 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(p.x + sx, p.y + sy, ring, 0, Math.PI * 2); ctx.fill();
+    const [lx, ly] = sv(-14, -18);
+    const cg = ctx.createRadialGradient(p.x + lx, p.y + ly, 6, p.x, p.y, ring);
+    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.72, '#f3f3f0'); cg.addColorStop(1, '#c4c4bf');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(p.x, p.y, ring, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // inner grey lip
+    ctx.fillStyle = '#9c9c98'; ctx.beginPath(); ctx.arc(p.x, p.y, hole + 3, 0, Math.PI * 2); ctx.fill();
+    const pg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, hole);
+    pg.addColorStop(0, '#000'); pg.addColorStop(0.7, '#050505'); pg.addColorStop(1, '#262626');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(p.x, p.y, hole, 0, Math.PI * 2); ctx.fill();
+    const [ix, iy] = sv(2, 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.beginPath(); ctx.arc(p.x + ix, p.y + iy, hole * 0.85, 0, Math.PI * 2); ctx.fill();
   });
-  // diamond dots
-  const dot = (x, y) => {
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(x + 0.8, y + 1, 4.6, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createRadialGradient(x - 1.5, y - 1.5, 0.5, x, y, 4.6); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#bfb6a5');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2); ctx.fill();
-  };
-  for (let i = 1; i < 8; i++) if (i !== 4) { dot(TW * i / 8, -RAIL / 2 - 6); dot(TW * i / 8, TH + RAIL / 2 + 6); }
-  for (let i = 1; i < 4; i++) { dot(-RAIL / 2 - 6, TH * i / 4); dot(TW + RAIL / 2 + 6, TH * i / 4); }
   // head string & foot spot
   ctx.fillStyle = '#ffffff40'; ctx.beginPath(); ctx.arc(FOOT.x, FOOT.y, 3, 0, Math.PI * 2); ctx.fill();
   if (G.breakShot && G.ballInHand) {
-    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(KITCHEN_X, 0); ctx.lineTo(KITCHEN_X, TH); ctx.stroke();
   }
 }
 
-function drawBall(b) {
-  const { x, y, n } = b;
-  const [shx, shy] = sv(3, 4);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x + shx, y + shy, R * 0.95, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.clip();
-  if (n > 8) {
-    ctx.fillStyle = '#fbfbf2'; ctx.fillRect(x - R, y - R, 2 * R, 2 * R); ctx.fillStyle = colorOf(n);
-    if (rotated) ctx.fillRect(x - R * 0.55, y - R, R * 1.1, 2 * R); else ctx.fillRect(x - R, y - R * 0.55, 2 * R, R * 1.1);
+// ----- balls: each colour is painted once (with shading, shine and shadow) and reused -----
+const BALL_HALF = R * 1.95;            // sprite covers ball + its shadow
+const ballSprites = new Map();
+function paintBall(g, n, svf, part) {
+  const base = colorOf(n), cue = n === 0, black = n === 8;
+  if (part === 'shadow') {
+  // soft shadow on the cloth
+  const [shx, shy] = svf(3.5, 5.5);
+  const sg = g.createRadialGradient(shx, shy, R * 0.1, shx, shy, R * 1.35);
+  sg.addColorStop(0, 'rgba(0,0,0,0.6)'); sg.addColorStop(0.55, 'rgba(0,0,0,0.33)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sg; g.beginPath(); g.arc(shx, shy, R * 1.35, 0, Math.PI * 2); g.fill();
+  const [cx, cy] = svf(1, 1.6);
+  g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.arc(cx, cy, R * 0.97, 0, Math.PI * 2); g.fill();
+  return; }
+  g.save(); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.clip();
+  // body: lit from the top-left, deep colour toward the edge
+  const [lx, ly] = svf(-R * 0.38, -R * 0.42);
+  const body = g.createRadialGradient(lx, ly, R * 0.05, lx * 0.4, ly * 0.4, R * 1.35);
+  if (black) { body.addColorStop(0, '#5a5a5a'); body.addColorStop(0.35, '#262626'); body.addColorStop(0.8, '#0b0b0b'); body.addColorStop(1, '#000'); }
+  else if (cue) { body.addColorStop(0, '#ffffff'); body.addColorStop(0.45, '#f4f3ec'); body.addColorStop(0.8, '#cfcdc2'); body.addColorStop(1, '#9d9b90'); }
+  else { body.addColorStop(0, shade(base, 0.45)); body.addColorStop(0.35, shade(base, 0.08)); body.addColorStop(0.72, shade(base, -0.3)); body.addColorStop(1, shade(base, -0.62)); }
+  g.fillStyle = body; g.fillRect(-R, -R, 2 * R, 2 * R);
+  // light bouncing up from the green cloth on the lower-right edge
+  const [bx, by] = svf(R * 0.55, R * 0.62);
+  const bounce = g.createRadialGradient(bx, by, 0, bx, by, R * 0.75);
+  bounce.addColorStop(0, black ? 'rgba(120,200,120,0.22)' : cue ? 'rgba(170,230,170,0.35)' : 'rgba(255,255,255,0.22)'); bounce.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = bounce; g.fillRect(-R, -R, 2 * R, 2 * R);
+  // soft glossy glow
+  const gl = g.createRadialGradient(lx, ly, 0, lx, ly, R * 0.62);
+  gl.addColorStop(0, black ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.6)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; g.fillRect(-R, -R, 2 * R, 2 * R);
+  // sharp shine spot (window reflection) + tiny second sparkle
+  const [hx, hy] = svf(-R * 0.36, -R * 0.4);
+  g.save(); g.translate(hx, hy); g.rotate(Math.atan2(hy, hx) + Math.PI / 2);
+  g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(0, 0, R * 0.22, R * 0.15, 0, 0, Math.PI * 2); g.fill();
+  g.restore();
+  const [sx2, sy2] = svf(R * 0.35, R * 0.45);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(sx2, sy2, R * 0.08, 0, Math.PI * 2); g.fill();
+  g.restore();
+  // thin dark outline so balls stay crisp against each other
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = Math.max(0.6, R * 0.06);
+  g.beginPath(); g.arc(0, 0, R - g.lineWidth / 2, 0, Math.PI * 2); g.stroke();
+}
+function ballSprite(n, part) {
+  const key = part === 'shadow' ? 's' : (n === 0 ? 'c' : n === 8 ? 'k' : n < 8 ? 'r' : 'y');
+  const px = Math.max(8, Math.ceil(BALL_HALF * 2 * scale * dpr));
+  const id = key + (rotated ? 'R' : 'L') + px;
+  let s = ballSprites.get(id);
+  if (!s) {
+    s = document.createElement('canvas'); s.width = s.height = px;
+    const g = s.getContext('2d'); g.scale(px / (2 * BALL_HALF), px / (2 * BALL_HALF)); g.translate(BALL_HALF, BALL_HALF);
+    paintBall(g, n, sv, part);
+    if (ballSprites.size > 40) ballSprites.clear();
+    ballSprites.set(id, s);
   }
-  else { ctx.fillStyle = colorOf(n); ctx.fillRect(x - R, y - R, 2 * R, 2 * R); }
-  if (n > 0) {
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, R * 0.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#111'; ctx.font = `bold ${n > 9 ? 8 : 9}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.save(); ctx.translate(x, y); if (rotated) ctx.rotate(Math.PI / 2);
-    ctx.fillText(n, 0, 0.5); ctx.restore();
+  return s;
+}
+function drawBallShadow(b) { ctx.drawImage(ballSprite(b.n, 'shadow'), b.x - BALL_HALF, b.y - BALL_HALF, BALL_HALF * 2, BALL_HALF * 2); }
+function drawBallBody(b) { ctx.drawImage(ballSprite(b.n, 'body'), b.x - BALL_HALF, b.y - BALL_HALF, BALL_HALF * 2, BALL_HALF * 2); }
+function drawBall(b) { drawBallShadow(b); drawBallBody(b); }
+
+// ----- ball-return racks under the two bottom corners -----
+// Path (left rack): a curve out of the corner, then a straight golden tube; the right rack is mirrored.
+const RK = { mx: -RAIL + 24, y0: TH + RAIL - 4, rc: 32, ls: 254, w: R + 2.5 };
+RK.x0 = RK.mx + RK.rc; RK.ty = RK.y0 + RK.rc; RK.arc = Math.PI / 2 * RK.rc; RK.len = RK.arc + RK.ls; RK.end = RK.x0 + RK.ls;
+let racks = [new Map(), new Map()], rackT = 0;
+function rackPoint(i, s) {
+  let x, y;
+  if (s < RK.arc) { const th = Math.PI - s / RK.rc; x = RK.x0 + RK.rc * Math.cos(th); y = RK.y0 + RK.rc * Math.sin(th); }
+  else { x = RK.x0 + (s - RK.arc); y = RK.ty; }
+  return i ? [TW - x, y] : [x, y];
+}
+function updateRacks() {
+  const now = performance.now(), dt = Math.min(0.05, (now - rackT) / 1000 || 0); rackT = now;
+  [0, 1].forEach(i => {
+    const list = trayBalls(i), m = racks[i];
+    for (const n of [...m.keys()]) if (!list.some(b => b.n === n)) m.delete(n);
+    list.forEach((b, j) => {
+      let st = m.get(b.n);
+      if (!st) { st = { s: -70, v: 140 }; m.set(b.n, st); }          // starts hidden inside the corner, then rolls out
+      const target = RK.len - j * (2 * R + 0.6);
+      if (st.s < target) {
+        st.v += 650 * dt; st.s += st.v * dt;
+        if (st.s >= target) { st.s = target; if (st.v > 120) sfx('click', 0.35); st.v = 0; }
+      } else st.s = target;
+    });
+  });
+}
+function rackGold(path, w) {
+  const [hx, hy] = sv(-0.6, -0.9);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#6e4f17'; ctx.lineWidth = w + 2; path(); ctx.stroke();
+  ctx.strokeStyle = '#d6ab4a'; ctx.lineWidth = w; path(); ctx.stroke();
+  ctx.save(); ctx.translate(hx, hy); ctx.strokeStyle = 'rgba(255,244,196,0.9)'; ctx.lineWidth = w * 0.35; path(); ctx.stroke(); ctx.restore();
+}
+function drawRacks() {
+  const w = RK.w;
+  const tube = () => {
+    ctx.beginPath(); ctx.moveTo(RK.x0 - (RK.rc - w), RK.y0);
+    ctx.arc(RK.x0, RK.y0, RK.rc - w, Math.PI, Math.PI / 2, true);
+    ctx.lineTo(RK.end, RK.ty - w);
+    ctx.arc(RK.end, RK.ty, w, -Math.PI / 2, Math.PI / 2, false);
+    ctx.lineTo(RK.x0, RK.ty + w);
+    ctx.arc(RK.x0, RK.y0, RK.rc + w, Math.PI / 2, Math.PI, false);
+  };
+  const brackets = () => {
+    ctx.beginPath();
+    for (const bx of [RK.x0 + 70, RK.x0 + 190]) { ctx.moveTo(bx, TH + RAIL - 3); ctx.lineTo(bx, RK.ty + w); }
+  };
+  for (const i of [0, 1]) {
+    ctx.save();
+    if (i) { ctx.translate(TW, 0); ctx.scale(-1, 1); }
+    const [shx, shy] = sv(3, 6);
+    ctx.save(); ctx.translate(i ? -shx : shx, shy); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 7; tube(); ctx.stroke(); brackets(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; tube(); ctx.closePath(); ctx.fill();        // dark inside of the tray
+    // opening in the rail corner
+    ctx.fillStyle = '#0c0805'; ctx.beginPath(); ctx.ellipse(RK.mx, RK.y0 - 1, w, 6, 0, 0, Math.PI * 2); ctx.fill();
+    rackGold(brackets, 3.2);
+    ctx.restore();
+    // balls in this rack
+    for (const [n, st] of racks[i]) {
+      if (st.s < 0) continue;
+      const [x, y] = rackPoint(i, st.s);
+      ctx.save(); ctx.globalAlpha = clamp(st.s / 14, 0, 1); drawBall({ x, y, n }); ctx.restore();
+    }
+    ctx.save();
+    if (i) { ctx.translate(TW, 0); ctx.scale(-1, 1); }
+    rackGold(tube, 3.4);
+    ctx.restore();
   }
-  const dg = ctx.createRadialGradient(x, y, R * 0.4, x, y, R);
-  dg.addColorStop(0, 'rgba(0,0,0,0)'); dg.addColorStop(1, 'rgba(0,0,0,0.38)');
-  ctx.fillStyle = dg; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-  const [hx, hy] = sv(-R * 0.4, -R * 0.45);
-  const hg = ctx.createRadialGradient(x + hx, y + hy, 0, x + hx, y + hy, R * 0.75);
-  hg.addColorStop(0, 'rgba(255,255,255,0.75)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = hg; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-  ctx.restore();
 }
 
 function guide() {
@@ -777,10 +966,12 @@ function draw() {
   if (rotated) ctx.setTransform(0, -k, k, 0, RAIL * k, (WORLD_W - RAIL) * k);   // head of table at the bottom
   else ctx.setTransform(k, 0, 0, k, RAIL * k, RAIL * k);
   drawTable();
+  updateRacks(); drawRacks();
   const aiming = G.phase === 'aim' && !G.over && !cueBall().potted;
   const human = !cur().ai;
   if (aiming && (human || (G.ai && G.ai.stage === 'aim'))) drawGuide();
-  for (const b of G.balls) if (!b.potted) drawBall(b);
+  for (const b of G.balls) if (!b.potted) drawBallShadow(b);
+  for (const b of G.balls) if (!b.potted) drawBallBody(b);
   if (aiming && G.ballInHand && human && G.drag !== 'pull') {
     const c = cueBall();
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
@@ -968,8 +1159,7 @@ function showScreen(name) {
 
 function miniBall(n, done) {
   const c = colorOf(n);
-  const bg = n > 8 ? `linear-gradient(#fbfbf2 0 28%, ${c} 28% 72%, #fbfbf2 72%)` : c;
-  return `<span class="mb${done ? ' done' : ''}" style="background:${bg}" title="${n}"></span>`;
+  return `<span class="mb${done ? ' done' : ''}" style="background:radial-gradient(circle at 35% 30%, #ffffffaa, ${c} 45%)"></span>`;
 }
 function setAvatar(el, p) {
   el.innerHTML = ''; el.style.background = '';
@@ -981,18 +1171,6 @@ function trayBalls(i) {
   return G.balls.filter(b => b.potted && b.n !== 0 &&
       (b.n === 8 ? b.pottedBy === i : p.group ? groupOf(b.n) === p.group : b.pottedBy === i))
     .sort((a, b) => a.potIdx - b.potIdx);
-}
-const trayShown = [[], []];
-function renderTrays() {
-  [0, 1].forEach(i => {
-    const el = $('tray' + i), list = trayBalls(i).map(b => b.n);
-    const key = list.join(',');
-    if (el.dataset.key === key) return;
-    el.dataset.key = key;
-    const before = new Set(trayShown[i]);
-    el.innerHTML = list.map(n => miniBall(n, false).replace('class="mb"', `class="mb tb${before.has(n) ? '' : ' new'}"`)).join('');
-    trayShown[i] = list;
-  });
 }
 function updateHUD() {
   if (!G) return;
@@ -1008,7 +1186,6 @@ function updateHUD() {
       box.innerHTML = nums.map(n => miniBall(n, G.balls.find(b => b.n === n).potted)).join('') + (remaining(p.group) === 0 ? miniBall(8, false) : '');
     } else box.textContent = G.breakShot ? '' : 'open table';
   });
-  renderTrays();
 }
 
 function startMatch(mode, vi) {
