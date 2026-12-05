@@ -16,9 +16,12 @@ const KITCHEN_X = TW * 0.25;
 const HEAD = { x: TW * 0.25, y: TH / 2 }, FOOT = { x: TW * 0.73, y: TH / 2 };
 
 const POCKETS = [
-  { x: -6, y: -6, r: 34 }, { x: TW / 2, y: -16, r: 28 }, { x: TW + 6, y: -6, r: 34 },
-  { x: -6, y: TH + 6, r: 34 }, { x: TW / 2, y: TH + 16, r: 28 }, { x: TW + 6, y: TH + 6, r: 34 },
+  { x: -8, y: -8, h: 37 }, { x: TW / 2, y: -18, h: 31 }, { x: TW + 8, y: -8, h: 37 },
+  { x: -8, y: TH + 8, h: 37 }, { x: TW / 2, y: TH + 18, h: 31 }, { x: TW + 8, y: TH + 8, h: 37 },
 ];
+// A ball drops once its centre is this far inside the hole edge (more than about a third of it hangs over).
+const DROP_IN = R * 0.35;
+const LIP_PULL = 1400;                // slow balls hanging over the edge tip into the hole
 const POCKET_AIM = [
   { x: 5, y: 5 }, { x: TW / 2, y: -5 }, { x: TW - 5, y: 5 },
   { x: 5, y: TH - 5 }, { x: TW / 2, y: TH + 5 }, { x: TW - 5, y: TH - 5 },
@@ -99,20 +102,64 @@ function audio() {
   if (actx && actx.state === 'suspended') actx.resume();
   return actx;
 }
-function tone(type, f1, f2, dur, vol, delay = 0) {
-  const a = audio(); if (!a) return;
-  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+// Realistic sounds are built from short bursts of filtered noise and tones (no sound files needed).
+let sfxOut = null, noiseBuf = null;
+function sfxBus() {
+  const a = audio(); if (!a) return null;
+  if (!sfxOut) {
+    const comp = a.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+    sfxOut = a.createGain(); sfxOut.gain.value = 0.9; sfxOut.connect(comp).connect(a.destination);
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return a;
 }
+function noise(t, dur, type, freq, q, vol, attack = 0.002) {
+  const a = sfxBus(); if (!a) return;
+  const src = a.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(sfxOut); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+function osc(t, type, f1, f2, dur, vol, attack = 0.002) {
+  const a = sfxBus(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(sfxOut); o.start(t); o.stop(t + dur + 0.05);
+}
+function tone(type, f1, f2, dur, vol, delay = 0) { const a = sfxBus(); if (a) osc(a.currentTime + delay, type, f1, f2, dur, vol); }
 function sfx(kind, v = 1) {
   if (S.muted) return;
+  const a = sfxBus(); if (!a) return;
   v = clamp(v, 0.05, 1);
-  if (kind === 'click') { const now = performance.now(); if (now - lastClick < 25) return; lastClick = now; tone('sine', 2000, 700, 0.05, 0.3 * v); }
-  else if (kind === 'cushion') tone('triangle', 200, 80, 0.09, 0.25 * v);
-  else if (kind === 'pocket') { tone('sine', 180, 50, 0.25, 0.4); tone('triangle', 90, 40, 0.3, 0.2, 0.05); }
-  else if (kind === 'cue') tone('square', 300, 120, 0.06, 0.12 * v);
+  const t = a.currentTime + 0.005;
+  if (kind === 'click') {                       // ball hits ball: sharp resin "clack"
+    const now = performance.now(); if (now - lastClick < 25) return; lastClick = now;
+    noise(t, 0.045, 'bandpass', 3200 + Math.random() * 600, 1.4, 0.9 * v);
+    osc(t, 'sine', 2300 + Math.random() * 300, 1600, 0.035, 0.25 * v);
+  } else if (kind === 'clack') {                // ball rolls into the rack and stops
+    noise(t, 0.05, 'bandpass', 2400, 2, 0.35 * v); osc(t, 'sine', 1500, 1100, 0.04, 0.12 * v);
+  } else if (kind === 'cushion') {              // soft rubber thump
+    noise(t, 0.09, 'lowpass', 520, 0.8, 0.7 * v); osc(t, 'sine', 140, 70, 0.1, 0.35 * v);
+  } else if (kind === 'cue') {                  // leather tip strikes the ball
+    noise(t, 0.04, 'bandpass', 1500, 1.2, 0.5 + 0.4 * v); osc(t, 'triangle', 700, 320, 0.05, 0.2 + 0.2 * v);
+  } else if (kind === 'pocket') {               // drops into the pocket, then rolls away under the table
+    noise(t, 0.05, 'bandpass', 1100, 1.5, 0.45 * v);                         // touches the leather lip
+    osc(t + 0.06, 'sine', 120, 52, 0.32, 0.7 * v, 0.004);                   // deep "thock"
+    noise(t + 0.06, 0.16, 'lowpass', 420, 1, 0.6 * v);
+    osc(t + 0.07, 'triangle', 260, 200, 0.22, 0.12 * v);                     // hollow wooden body
+    // rolling rumble through the return tube
+    const src = a.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 260; f.Q.value = 2.5;
+    const g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+    lfo.frequency.value = 16; lg.gain.value = 0.08 * v; lfo.connect(lg).connect(g.gain);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.18);
+    g.gain.linearRampToValueAtTime(0.16 * v, t + 0.35); g.gain.linearRampToValueAtTime(0.0001, t + 1.05);
+    src.connect(f).connect(g).connect(sfxOut); src.start(t); src.stop(t + 1.1); lfo.start(t); lfo.stop(t + 1.1);
+  } else if (kind === 'rattle') {               // knocks the back of the pocket
+    noise(t, 0.06, 'bandpass', 700, 1.2, 0.4 * v); osc(t, 'sine', 180, 90, 0.08, 0.2 * v);
+  }
   else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.18, 0.2, i * 0.12));
   else if (kind === 'lose') [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.22, 0.2, i * 0.15));
   else if (kind === 'coin') tone('square', 1200, 1800, 0.08, 0.08);
@@ -293,7 +340,7 @@ function newGame(mode, vi) {
          { name: 'Player 2', group: null, ai: false, photo: null, color: '#c0392b', level: '' }],
     turn: Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
-    shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0,
+    shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0, falling: [],
   };
   racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
@@ -301,12 +348,14 @@ function newGame(mode, vi) {
 }
 
 // ====================== PHYSICS ======================
-function pot(b) {
+function pot(b, p) {
+  const speed = Math.hypot(b.vx, b.vy);
+  G.falling.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, p, t: 0, knocked: false });
   b.potted = true; b.vx = b.vy = 0;
   b.pottedBy = G.turn; b.potIdx = ++G.potCount;
   G.shot.potted.push(b.n);
   if (b.n === 0) G.shot.scratch = true;
-  sfx('pocket');
+  sfx('pocket', 0.45 + Math.min(1, speed / 900) * 0.55);
   if (b.n !== 0) updateHUD();
 }
 
@@ -371,8 +420,20 @@ function physicsStep(dt) {
   // pockets
   for (const b of bs) {
     if (b.potted) continue;
-    if (b.x < -R || b.x > TW + R || b.y < -R || b.y > TH + R) { pot(b); continue; }
-    for (const p of POCKETS) if (Math.hypot(b.x - p.x, b.y - p.y) < p.r) { pot(b); break; }
+    let done = false;
+    for (const p of POCKETS) {
+      const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy);
+      if (d < p.h - DROP_IN) { pot(b, p); done = true; break; }
+      if (d < p.h) {                   // hanging over the lip: gravity pulls it toward the hole
+        const pull = LIP_PULL * (1 - d / p.h) * dt;
+        b.vx += dx / d * pull; b.vy += dy / d * pull;
+      }
+    }
+    // safety net: a ball that somehow got past the rails goes into the nearest pocket
+    if (!done && (b.x < -J - R || b.x > TW + J + R || b.y < -J - R || b.y > TH + J + R)) {
+      let best = POCKETS[0]; for (const p of POCKETS) if (Math.hypot(p.x - b.x, p.y - b.y) < Math.hypot(best.x - b.x, best.y - b.y)) best = p;
+      pot(b, best);
+    }
   }
 }
 
@@ -697,7 +758,7 @@ function drawTable() {
   // pockets: big white rings with deep black holes
   POCKETS.forEach((p, i) => {
     const side = i === 1 || i === 4;
-    const ring = side ? 46 : 56, hole = p.r + 4;
+    const ring = side ? 46 : 56, hole = p.h;
     const [sx, sy] = sv(3, 5);
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(p.x + sx, p.y + sy, ring, 0, Math.PI * 2); ctx.fill();
     const [lx, ly] = sv(-14, -18);
@@ -782,6 +843,35 @@ function drawBallShadow(b) { ctx.drawImage(ballSprite(b.n, 'shadow'), b.x - BALL
 function drawBallBody(b) { ctx.drawImage(ballSprite(b.n, 'body'), b.x - BALL_HALF, b.y - BALL_HALF, BALL_HALF * 2, BALL_HALF * 2); }
 function drawBall(b) { drawBallShadow(b); drawBallBody(b); }
 
+// ----- balls dropping into a pocket -----
+const FALL_TIME = 0.5;
+let fallT = 0;
+function drawFalling() {
+  const now = performance.now(), dt = Math.min(0.05, (now - fallT) / 1000 || 0); fallT = now;
+  G.falling = G.falling.filter(f => f.t < FALL_TIME);
+  for (const f of G.falling) {
+    const p = f.p; f.t += dt;
+    // keeps rolling a little, pulled down toward the centre, bouncing off the back of the hole
+    f.vx *= Math.pow(0.02, dt); f.vy *= Math.pow(0.02, dt);
+    f.vx += (p.x - f.x) * 30 * dt; f.vy += (p.y - f.y) * 30 * dt;
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    const k = Math.min(1, f.t / FALL_TIME), s = 1 - 0.5 * k * k;          // shrinks as it falls (gravity eases in)
+    const lim = p.h - R * s, dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy);
+    if (d > lim && d > 0) {
+      f.x = p.x + dx / d * lim; f.y = p.y + dy / d * lim;
+      const vn = (f.vx * dx + f.vy * dy) / d;
+      if (vn > 0) { f.vx -= 1.5 * vn * dx / d; f.vy -= 1.5 * vn * dy / d; if (!f.knocked && vn > 120) { f.knocked = true; sfx('rattle', Math.min(1, vn / 600)); } }
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.h, 0, Math.PI * 2); ctx.clip();
+    ctx.translate(f.x, f.y); ctx.scale(s, s);
+    const spr = ballSprite(f.n, 'body');
+    ctx.drawImage(spr, -BALL_HALF, -BALL_HALF, BALL_HALF * 2, BALL_HALF * 2);
+    ctx.fillStyle = `rgba(0,0,0,${0.85 * k})`; ctx.beginPath(); ctx.arc(0, 0, R + 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
 // ----- ball-return racks under the two bottom corners -----
 // Path (left rack): a curve out of the corner, then a straight golden tube; the right rack is mirrored.
 const RK = { mx: -RAIL + 24, y0: TH + RAIL - 4, rc: 32, ls: 254, w: R + 2.5 };
@@ -804,7 +894,7 @@ function updateRacks() {
       const target = RK.len - j * (2 * R + 0.6);
       if (st.s < target) {
         st.v += 650 * dt; st.s += st.v * dt;
-        if (st.s >= target) { st.s = target; if (st.v > 120) sfx('click', 0.35); st.v = 0; }
+        if (st.s >= target) { st.s = target; if (st.v > 120) sfx('clack', 0.5); st.v = 0; }
       } else st.s = target;
     });
   });
@@ -966,7 +1056,7 @@ function draw() {
   if (rotated) ctx.setTransform(0, -k, k, 0, RAIL * k, (WORLD_W - RAIL) * k);   // head of table at the bottom
   else ctx.setTransform(k, 0, 0, k, RAIL * k, RAIL * k);
   drawTable();
-  updateRacks(); drawRacks();
+  updateRacks(); drawRacks(); drawFalling();
   const aiming = G.phase === 'aim' && !G.over && !cueBall().potted;
   const human = !cur().ai;
   if (aiming && (human || (G.ai && G.ai.stage === 'aim'))) drawGuide();
