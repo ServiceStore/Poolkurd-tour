@@ -57,12 +57,12 @@ const AI_NAMES = ['Rex', 'Mara', 'Dusty Jo', 'Vinnie', 'Lola', 'Hank', 'Ivy', 'S
 const AV_COLORS = ['#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#27ae60', '#b7950b', '#a93226'];
 
 const CUES = [
-  { id: 'oak',    name: 'Oak Classic',  price: 0,    c: ['#e3bb84', '#6d3f17'] },
-  { id: 'ebony',  name: 'Ebony Strike', price: 300,  c: ['#d8d0c0', '#1a1a1a'] },
-  { id: 'ruby',   name: 'Ruby Rush',    price: 800,  c: ['#f3d6c2', '#9e1027'] },
-  { id: 'ocean',  name: 'Deep Ocean',   price: 1500, c: ['#d9ecf5', '#0c4f8a'] },
-  { id: 'neon',   name: 'Neon Viper',   price: 2500, c: ['#e0ffe0', '#13b34a'] },
-  { id: 'gold',   name: 'Golden Era',   price: 5000, c: ['#fff3c4', '#c79100'] },
+  { id: 'oak',   name: 'Oak Classic',  price: 0,    shaft: '#f0d6a8', butt: '#6d3f17', point: '#f0d6a8', wrap: '#2a1a10', ring: '#d9b45a' },
+  { id: 'ebony', name: 'Ebony Strike', price: 300,  shaft: '#efe4cf', butt: '#151515', point: '#efe7d6', wrap: '#3a3a3a', ring: '#c9ccd2' },
+  { id: 'ruby',  name: 'Ruby Rush',    price: 800,  shaft: '#f3dcc0', butt: '#9e1027', point: '#1b1b1b', wrap: '#181818', ring: '#c9ccd2' },
+  { id: 'ocean', name: 'Deep Ocean',   price: 1500, shaft: '#eedcbc', butt: '#0c4f8a', point: '#e8f4fb', wrap: '#0b2238', ring: '#c9ccd2' },
+  { id: 'neon',  name: 'Neon Viper',   price: 2500, shaft: '#eedcbc', butt: '#13b34a', point: '#101010', wrap: '#101010', ring: '#7dffa6' },
+  { id: 'gold',  name: 'Golden Era',   price: 5000, shaft: '#f5e2bb', butt: '#c79100', point: '#1a1208', wrap: '#2a1d08', ring: '#fff0a8', flag: true },
 ];
 // Table woods (rails). Prices are first guesses and can be changed any time.
 const WOODS = [
@@ -685,31 +685,52 @@ const RAIL_R = 72;                    // roundness of the outer table corners
 const woodCanvases = {}, woodPatterns = {};
 const curWood = () => WOODS.find(w => w.id === S.wood) || WOODS[0];
 function woodCanvas(w) {
-  // Each wood is painted once into an off-screen picture, then reused.
+  // Each wood is painted once, pixel by pixel, into an off-screen picture and reused.
+  // Growth rings bent by smooth noise, fine fibres, pores and soft colour streaks.
   if (woodCanvases[w.id]) return woodCanvases[w.id];
-  const W = 600, H = 120, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, w.base[0]); base.addColorStop(0.5, w.base[1]); base.addColorStop(1, w.base[0]);
-  g.fillStyle = base; g.fillRect(0, 0, W, H);
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const [dr, dg, db] = w.dark, [lr, lg, lb] = w.light;
-  for (let i = 0; i < 46; i++) {               // long wavy grain lines
-    const y0 = rnd() * H, amp = 1 + rnd() * 5, f = (1 + Math.floor(rnd() * 3)) * Math.PI * 2 / W, ph = rnd() * 6;
-    g.strokeStyle = rnd() < 0.65 ? `rgba(${dr},${dg},${db},${0.45 + rnd() * 0.35})` : `rgba(${lr},${lg},${lb},${0.3 + rnd() * 0.3})`;
-    g.lineWidth = 0.6 + rnd() * 1.4; g.beginPath();
-    for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.stroke();
+  // Grain is computed at half size (fast on phones) then scaled up 2x, which also softens it.
+  const W = 700, H = 100, FW = 1400, FH = 200;
+  const half = document.createElement('canvas'); half.width = W; half.height = H;
+  const hg = half.getContext('2d'), img = hg.createImageData(W, H), px = img.data;
+  let seed = 7 + w.id.length * 131; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const GN = 256, M = GN - 1, grid = new Float32Array(GN * GN); for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  const vn = (x, y) => { // smooth value noise, wraps every GN cells
+    const xi = Math.floor(x), yi = Math.floor(y); let u = x - xi, v = y - yi;
+    u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    const x0 = xi & M, x1 = (xi + 1) & M, y0 = (yi & M) * GN, y1 = ((yi + 1) & M) * GN;
+    const a = grid[y0 + x0], b = grid[y0 + x1], c2 = grid[y1 + x0], d = grid[y1 + x1];
+    return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + d) * u * v;
+  };
+  const fbm = (x, y) => vn(x, y) * 0.55 + vn(x * 2.1, y * 2.1) * 0.28 + vn(x * 4.3, y * 4.3) * 0.17;
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const B = hex(w.base[0]), D = w.dark, L = w.light, burl = w.knots > 6;
+  const sx = 0.2, sy = 0.8, bA = burl ? 26 : 9, bB = burl ? 8 : 1.5, fr = Math.PI * (burl ? 1.2 : 0.75);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const nx = x * sx, ny = y * sy;
+    // rings: stripes along the rail, bent by noise (burl woods bend much more)
+    const bend = fbm(nx * 0.1, ny * 0.9) * bA + vn(nx * 0.45, ny * 1.5) * bB;
+    const ring = 0.5 + 0.5 * Math.sin((ny * 0.3 + bend * 0.45) * fr);
+    const late = ring * ring * ring * Math.sqrt(Math.sqrt(ring)); // thin dark latewood bands
+    const fibre = vn(nx * 0.18, y * 0.9) - 0.5;              // long thin fibres
+    const streak = fbm(nx * 0.08, ny * 0.6) - 0.5;          // broad colour variation
+    let t = 0.52 + streak * 0.6 + fibre * 0.12 - late * 0.5;
+    if (vn(x * 0.35, y * 0.9) > 0.93) t -= 0.05;            // pores, stretched along the grain
+    let r, gg, bb;
+    if (t < 0.5) { const k = t > 0 ? t * 2 : 0; r = D[0] + (B[0] - D[0]) * k; gg = D[1] + (B[1] - D[1]) * k; bb = D[2] + (B[2] - D[2]) * k; }
+    else { const k = (t > 1 ? 1 : (t - 0.5) * 2) * 0.75; r = B[0] + (L[0] - B[0]) * k; gg = B[1] + (L[1] - B[1]) * k; bb = B[2] + (L[2] - B[2]) * k; }
+    const i = (y * W + x) * 4; px[i] = r; px[i + 1] = gg; px[i + 2] = bb; px[i + 3] = 255;
   }
-  for (let k = 0; k < w.knots; k++) {          // knots with rings
-    const kx = 30 + rnd() * (W - 60), ky = 15 + rnd() * (H - 30), sz = 0.6 + rnd() * 0.8;
-    for (let r = 2; r < 16; r += 3) {
-      g.strokeStyle = `rgba(${dr},${dg},${db},${0.55 - r / 36})`; g.lineWidth = 1;
-      g.beginPath(); g.ellipse(kx, ky, r * 2.4 * sz, r * 0.8 * sz, 0, 0, Math.PI * 2); g.stroke();
-    }
-  }
+  hg.putImageData(img, 0, 0);
+  const c = document.createElement('canvas'); c.width = FW; c.height = FH; const g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(half, 0, 0, FW, FH);
+  // varnish: soft light sheen along the length
+  const sh = g.createLinearGradient(0, 0, 0, FH);
+  sh.addColorStop(0, 'rgba(255,240,215,0.10)'); sh.addColorStop(0.35, 'rgba(255,240,215,0.02)'); sh.addColorStop(1, 'rgba(0,0,0,0.06)');
+  g.fillStyle = sh; g.fillRect(0, 0, FW, FH);
   return (woodCanvases[w.id] = c);
 }
+// Each table (venue) has its own cloth; the shop no longer sells cloths.
+function venueCloth() { const v = (G && G.venue) || VENUES[S.venue] || VENUES[0]; return CLOTHS.find(c => c.id === (v.cloth || 'green')) || CLOTHS[0]; }
 function woodPattern() {
   const w = curWood();
   return woodPatterns[w.id] || (woodPatterns[w.id] = ctx.createPattern(woodCanvas(w), 'repeat'));
@@ -811,18 +832,19 @@ function railClip(side) {           // 0 top, 1 bottom, 2 left, 3 right: trapezo
   ctx.closePath();
 }
 function drawTable() {
-  const cloth = (CLOTHS.find(c => c.id === S.cloth) || CLOTHS[0]).c;
+  const cloth = venueCloth().c;
   // table shadow on the floor
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 34 * scale * dpr; ctx.shadowOffsetY = 12 * scale * dpr;
   ctx.fillStyle = curWood().base[1]; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.fill(); ctx.restore();
   // wood rails, grain running along each rail, with a rounded (bevelled) look
+  // (offsets keep the edge of the repeating wood picture outside the visible rail)
   const wood = woodPattern();
   ctx.save(); rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.clip();
   for (let side = 0; side < 4; side++) {
     ctx.save(); railClip(side); ctx.clip();
     ctx.fillStyle = wood;
-    if (side < 2) { ctx.translate(side ? 140 : 0, side ? TH + J : -RAIL); ctx.fillRect(-RAIL - 200, -10, TW + 2 * RAIL + 400, RAIL + 10); }
-    else { ctx.translate(side === 2 ? -J : TW + RAIL, side === 2 ? 60 : -40); ctx.rotate(Math.PI / 2); ctx.fillRect(-RAIL - 200, -10, TH + 2 * RAIL + 400, RAIL + 10); }
+    if (side < 2) { ctx.translate(side ? -250 : -150, side ? TH + J : -RAIL); ctx.fillRect(-RAIL - 200, -10, TW + 2 * RAIL + 400, RAIL + 10); }
+    else { ctx.translate(side === 2 ? -J : TW + RAIL, side === 2 ? -250 : -150); ctx.rotate(Math.PI / 2); ctx.fillRect(-RAIL - 200, -10, TH + 2 * RAIL + 400, RAIL + 10); }
     ctx.restore();
     // bevel: dark outer lip, bright ridge, soft shade toward the cushion
     ctx.save(); railClip(side); ctx.clip();
@@ -1116,22 +1138,55 @@ function drawGuide() {
   }
 }
 
+// A real-looking cue lying along +x: tip at x0, butt at x0 + L, centred on y = 0.
+function drawFancyCue(g, cue, x0, L, tip = 3.2, butt = 7.5, shadow = true) {
+  const rad = t => tip + (butt - tip) * t;          // radius along the cue (t: 0 tip .. 1 butt)
+  const X = t => x0 + L * t;
+  const seg = (t0, t1, fill) => { g.fillStyle = fill; g.beginPath(); g.moveTo(X(t0), -rad(t0)); g.lineTo(X(t1), -rad(t1)); g.lineTo(X(t1), rad(t1)); g.lineTo(X(t0), rad(t0)); g.closePath(); g.fill(); };
+  // shadow
+  if (shadow) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.moveTo(X(0) + 5, 6 - tip * 0.7); g.lineTo(X(1) + 5, 6 + butt * 0.4 - butt * 0.7); g.lineTo(X(1) + 5, 6 + butt * 1.1); g.lineTo(X(0) + 5, 6 + tip * 0.7); g.fill(); }
+  // shaft: light maple with faint grain
+  const J = 0.5, WR0 = 0.66, WR1 = 0.86;
+  seg(0, J, cue.shaft);
+  g.save(); g.beginPath(); g.moveTo(X(0), -rad(0)); g.lineTo(X(J), -rad(J)); g.lineTo(X(J), rad(J)); g.lineTo(X(0), rad(0)); g.clip();
+  g.strokeStyle = 'rgba(150,100,50,0.18)'; g.lineWidth = 0.6;
+  for (let i = 0; i < 7; i++) { const yy = -2.6 + i * 0.85; g.beginPath(); g.moveTo(X(0.04 + i * 0.03), yy * 0.8); g.bezierCurveTo(X(0.2), yy + 0.4, X(0.35), yy - 0.4, X(J), yy * 1.2); g.stroke(); }
+  g.restore();
+  // forearm (butt colour) with inlaid points reaching toward the tip
+  seg(J, 1, cue.butt);
+  const pts = 4, pL = 0.13;
+  g.fillStyle = cue.point;
+  for (let s of [-1, 1]) { g.beginPath(); g.moveTo(X(J + 0.005), s * rad(J) * 0.95); g.lineTo(X(J + pL), s * rad(J + pL) * 0.95); g.lineTo(X(J + 0.005), s * 0.6); g.fill(); }
+  g.beginPath(); g.moveTo(X(J + 0.005), -1.4); g.lineTo(X(J + pL * 0.9), 0); g.lineTo(X(J + 0.005), 1.4); g.fill();
+  // small diamond inlays
+  for (const t of [0.6, 0.63]) { g.beginPath(); g.moveTo(X(t) - 3, 0); g.lineTo(X(t), -2); g.lineTo(X(t) + 3, 0); g.lineTo(X(t), 2); g.fill(); }
+  // wrap: dark linen with fine diagonal threads
+  seg(WR0, WR1, cue.wrap);
+  g.save(); g.beginPath(); g.rect(X(WR0), -butt, X(WR1) - X(WR0), butt * 2); g.clip();
+  g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 0.8;
+  for (let x = X(WR0) - 20; x < X(WR1); x += 3) { g.beginPath(); g.moveTo(x, -butt); g.lineTo(x + 8, butt); g.stroke(); }
+  g.restore();
+  // rings / collars
+  const ring = (t, w, col) => seg(t, t + w, col);
+  ring(J - 0.012, 0.012, cue.ring);                      // joint collar
+  ring(J, 0.004, '#111');
+  ring(WR0 - 0.006, 0.006, cue.ring); ring(WR1, 0.006, cue.ring);
+  if (cue.flag) { ring(WR1 + 0.03, 0.012, '#e0262b'); ring(WR1 + 0.042, 0.012, '#ffffff'); ring(WR1 + 0.054, 0.012, '#26a33f'); }
+  ring(0.985, 0.015, '#111');                            // rubber bumper
+  // ferrule + tip
+  seg(0, 0.018, '#f7f5ee'); seg(0, 0.006, '#3d8bff');
+  // roundness: tapered strips that follow the cue — dark lower edge, bright highlight near the top
+  const strip = (a, b, fill) => { g.fillStyle = fill; g.beginPath(); g.moveTo(X(0), rad(0) * a); g.lineTo(X(1), rad(1) * a); g.lineTo(X(1), rad(1) * b); g.lineTo(X(0), rad(0) * b); g.closePath(); g.fill(); };
+  strip(0.25, 1, 'rgba(0,0,0,0.16)'); strip(0.6, 1, 'rgba(0,0,0,0.22)');
+  strip(-1, -0.8, 'rgba(0,0,0,0.18)');
+  strip(-0.62, -0.28, 'rgba(255,255,255,0.32)'); strip(-0.52, -0.4, 'rgba(255,255,255,0.35)');
+}
 function drawCue() {
   const c = cueBall(), cue = CUES.find(q => q.id === S.cue) || CUES[0];
   const pull = 8 + G.power * 110, L = 440, x0 = R + pull;
   ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(G.aim + Math.PI);
   if (!cur().ai) ctx.translate(0, -G.spin.x * R * 0.7);
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.beginPath(); ctx.moveTo(x0 + 6, 5); ctx.lineTo(x0 + L + 6, 11); ctx.lineTo(x0 + L + 6, 19); ctx.lineTo(x0 + 6, 11); ctx.fill();
-  const sg = ctx.createLinearGradient(x0, 0, x0 + L, 0);
-  sg.addColorStop(0, cue.c[0]); sg.addColorStop(0.55, cue.c[0]); sg.addColorStop(0.6, cue.c[1]); sg.addColorStop(1, shade(cue.c[1], -0.3));
-  ctx.fillStyle = sg;
-  ctx.beginPath(); ctx.moveTo(x0, -3); ctx.lineTo(x0 + L, -7); ctx.lineTo(x0 + L, 7); ctx.lineTo(x0, 3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#111'; ctx.fillRect(x0 + L * 0.7, -6.2, L * 0.15, 12.4);
-  ctx.fillStyle = '#f5f5f5'; ctx.fillRect(x0 + 4, -3, 8, 6);
-  ctx.fillStyle = '#3d8bff'; ctx.fillRect(x0, -3, 4, 6);
-  ctx.fillStyle = 'rgba(255,255,255,0.25)';
-  ctx.beginPath(); ctx.moveTo(x0, -2.5); ctx.lineTo(x0 + L, -5.5); ctx.lineTo(x0 + L, -3); ctx.lineTo(x0, -1); ctx.fill();
+  drawFancyCue(ctx, cue, x0, L, 3, 7.5);
   ctx.restore();
 }
 
@@ -1596,28 +1651,66 @@ function renderShop() {
         : `<button class="btn small blue" data-buy="${kind}:${it.id}" ${S.coins < it.price ? 'disabled' : ''}>¢${fmt(it.price)}</button>`}
     </div>`;
   $('shopCues').innerHTML = CUES.map(c => item(c, S.cues.includes(c.id), S.cue === c.id,
-    `<div class="cue-prev" style="background:linear-gradient(90deg,#3d8bff 0 3%,#fff 3% 6%,${c.c[0]} 6% 55%,${c.c[1]} 60%)"></div>`, 'cue')).join('');
-  $('shopCloths').innerHTML = CLOTHS.map(c => item(c, S.cloths.includes(c.id), S.cloth === c.id,
+    `<img class="cue-prev" alt="" src="${cueThumb(c)}">`, 'cue')).join('');
+  if ($('shopCloths')) $('shopCloths').innerHTML = CLOTHS.map(c => item(c, S.cloths.includes(c.id), S.cloth === c.id,
     `<div class="cloth-prev" style="background:${c.c}"></div>`, 'cloth')).join('');
   $('shopWoods').innerHTML = WOODS.map(w => item(w, S.woods.includes(w.id), S.wood === w.id,
-    `<img class="wood-prev" alt="" src="${woodThumb(w)}">`, 'wood')).join('');
+    `<img class="wood-prev" alt="" data-wood="${w.id}" src="${thumbs['w' + w.id] || ''}">`, 'wood')).join('');
+  fillWoodThumbs();
   $('shopLogos').innerHTML = LOGOS.map(l => item(l, S.logos.includes(l.id), S.logo === l.id,
     `<img class="logo-prev" alt="" src="${logoThumb(l)}">`, 'logo')).join('');
 }
 const thumbs = {};
+function cueThumb(q) {
+  if (thumbs['c' + q.id]) return thumbs['c' + q.id];
+  const c = document.createElement('canvas'); c.width = 480; c.height = 40; const g = c.getContext('2d');
+  g.translate(0, 20); drawFancyCue(g, q, 4, 472, 5, 14, false);
+  return (thumbs['c' + q.id] = c.toDataURL());
+}
+// Wood pictures are slow to paint, so build them one at a time after the page is drawn.
+let woodThumbTimer = 0;
+function fillWoodThumbs() {
+  clearTimeout(woodThumbTimer);
+  const img = [...document.querySelectorAll('#shopWoods img[data-wood]')].find(i => !i.getAttribute('src'));
+  if (!img) return;
+  woodThumbTimer = setTimeout(() => {
+    const w = WOODS.find(x => x.id === img.dataset.wood);
+    if (w) img.src = woodThumb(w);
+    fillWoodThumbs();
+  }, 60);
+}
 function woodThumb(w) {
+  // Shop preview: the corner of a table built in this wood, with a pocket and green cloth.
   if (thumbs['w' + w.id]) return thumbs['w' + w.id];
-  const c = document.createElement('canvas'); c.width = 240; c.height = 80; const g = c.getContext('2d');
-  g.drawImage(woodCanvas(w), 0, 10, 240, 80, 0, 0, 240, 80);
-  const sh = g.createLinearGradient(0, 0, 0, 80);
-  sh.addColorStop(0, 'rgba(255,230,190,0.35)'); sh.addColorStop(0.2, 'rgba(255,230,190,0)'); sh.addColorStop(0.8, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.4)');
-  g.fillStyle = sh; g.fillRect(0, 0, 240, 80);
+  const W = 240, H = 150, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const rail = 46, rr = 26;
+  g.fillStyle = '#14100d'; g.fillRect(0, 0, W, H);
+  g.save(); g.beginPath(); g.roundRect ? g.roundRect(6, 6, W * 1.4, H * 1.4, rr) : g.rect(6, 6, W * 1.4, H * 1.4); g.clip();
+  g.drawImage(woodCanvas(w), 0, 0, 640, 160, 0, 6, 640 * 0.6, 160 * 0.6);
+  g.save(); g.translate(6 + rail / 2, 0); g.rotate(Math.PI / 2); g.drawImage(woodCanvas(w), 200, 0, 640, 160, 0, -rail / 2 - 2, 640 * 0.6, 160 * 0.6); g.restore();
+  // bevel light on the rails
+  let bv = g.createLinearGradient(0, 6, 0, 6 + rail); bv.addColorStop(0, 'rgba(255,240,210,.35)'); bv.addColorStop(.3, 'rgba(255,240,210,0)'); bv.addColorStop(.85, 'rgba(0,0,0,0)'); bv.addColorStop(1, 'rgba(0,0,0,.45)');
+  g.fillStyle = bv; g.fillRect(rail, 6, W, rail);
+  bv = g.createLinearGradient(6, 0, 6 + rail, 0); bv.addColorStop(0, 'rgba(255,240,210,.3)'); bv.addColorStop(.3, 'rgba(255,240,210,0)'); bv.addColorStop(.85, 'rgba(0,0,0,0)'); bv.addColorStop(1, 'rgba(0,0,0,.45)');
+  g.fillStyle = bv; g.fillRect(6, rail, rail, H);
+  g.restore();
+  // cloth
+  const cl = g.createRadialGradient(W * 0.75, H * 0.8, 10, W * 0.6, H * 0.7, W);
+  cl.addColorStop(0, '#3aa842'); cl.addColorStop(1, '#22792a');
+  g.fillStyle = cl; g.fillRect(6 + rail, 6 + rail, W, H);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(6 + rail, 6 + rail, W, 5); g.fillRect(6 + rail, 6 + rail, 5, H);
+  // pocket with white ring
+  const px = 6 + rail - 2, py = 6 + rail - 2;
+  g.fillStyle = '#f4f4f0'; g.beginPath(); g.arc(px, py, 21, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#050505'; g.beginPath(); g.arc(px, py, 15, 0, Math.PI * 2); g.fill();
+  // a ball for scale
+  if (typeof artBall === 'function') artBall(g, 1, W * 0.72, H * 0.66, 16);
   return (thumbs['w' + w.id] = c.toDataURL());
 }
 function logoThumb(l) {
   if (thumbs['l' + l.id]) return thumbs['l' + l.id];
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  const cl = (CLOTHS.find(x => x.id === S.cloth) || CLOTHS[0]).c;
+  const cl = venueCloth().c;
   const bg = g.createRadialGradient(64, 64, 10, 64, 64, 64); bg.addColorStop(0, shade(cl, 0.12)); bg.addColorStop(1, shade(cl, -0.15));
   g.fillStyle = bg; g.beginPath(); g.arc(64, 64, 64, 0, Math.PI * 2); g.fill();
   if (l.id === 'none') { g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 30, 0, Math.PI * 2); g.moveTo(43, 85); g.lineTo(85, 43); g.stroke(); }

@@ -70,9 +70,9 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .item { background: #00000066; border: 2px solid #333; border-radius: 12px; padding: 10px; display: flex; flex-direction: column;
   align-items: center; gap: 8px; text-align: center; font-size: 14px; }
 .item.equipped { border-color: #5cc44a; }
-.item .cue-prev { width: 100%; height: 10px; border-radius: 5px; }
+.item .cue-prev { width: 100%; height: auto; margin: 6px 0; filter: drop-shadow(0 3px 3px #000a); }
 .item .cloth-prev { width: 60px; height: 36px; border-radius: 6px; border: 4px solid #5a3214; }
-.item .wood-prev { width: 100%; height: 40px; border-radius: 8px; object-fit: cover; box-shadow: 0 2px 6px #0009; }
+.item .wood-prev { width: 100%; height: 74px; background: #2a1d14; border-radius: 10px; object-fit: cover; box-shadow: 0 3px 8px #000a; }
 .item .logo-prev { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 2px 6px #0009; }
 
 /* Profile */
