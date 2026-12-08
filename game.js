@@ -358,10 +358,10 @@ function newGame(mode, vi) {
   G = {
     mode, vi, venue: v, balls: rack(),
     players: mode === 'ai'
-      ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level },
-         { name: pick(AI_NAMES), group: null, ai: true, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) }]
-      : [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level },
-         { name: 'Player 2', group: null, ai: false, photo: null, color: '#c0392b', level: '' }],
+      ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
+         { name: pick(AI_NAMES), group: null, ai: true, cue: CUES[0].id, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) }]
+      : [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
+         { name: 'Player 2', group: null, ai: false, cue: CUES[0].id, photo: null, color: '#c0392b', level: '' }],
     turn: Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
     shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0, falling: [],
@@ -653,7 +653,7 @@ function aiUpdate(dt) {
 
 // ====================== RENDERING ======================
 const canvas = $('table'), ctx = canvas.getContext('2d');
-let scale = 1, dpr = 1, rotated = false;
+let scale = 1, dpr = 1, rotated = false, padX = 0, padY = 0;
 const isPortrait = () => window.innerHeight > window.innerWidth;
 // screen-space offset -> world-space offset (keeps light & shadows consistent when the table is upright)
 const sv = (sx, sy) => rotated ? [-sy, sx] : [sx, sy];
@@ -664,14 +664,16 @@ function resize() {
   const VW = rotated ? WORLD_H : WORLD_W, VH = rotated ? WORLD_W : WORLD_H;
   scale = Math.min(w / VW, h / VH);
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  canvas.style.width = VW * scale + 'px'; canvas.style.height = VH * scale + 'px';
-  canvas.width = Math.round(VW * scale * dpr); canvas.height = Math.round(VH * scale * dpr);
+  // the canvas covers the whole play area (not just the table) so the cue can stick out past the rails
+  padX = (w - VW * scale) / 2; padY = (h - VH * scale) / 2;
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   // spin ball sits in the gap between the two racks, under the middle of the table
   const wx = TW / 2, wy = TH + RAIL + RACK_H / 2 - 1;
   const cx = rotated ? (wy + RAIL) * scale : (wx + RAIL) * scale, cy = rotated ? (WORLD_W - RAIL - wx) * scale : (wy + RAIL) * scale;
   const size = clamp(RACK_H * scale * 1.15, 32, 48), btn = $('spinBtn');
   btn.style.width = btn.style.height = size + 'px';
-  btn.style.left = (canvas.offsetLeft + cx - size / 2) + 'px'; btn.style.top = (canvas.offsetTop + cy - size / 2) + 'px';
+  btn.style.left = (canvas.offsetLeft + padX + cx - size / 2) + 'px'; btn.style.top = (canvas.offsetTop + padY + cy - size / 2) + 'px';
 }
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -1181,12 +1183,13 @@ function drawFancyCue(g, cue, x0, L, tip = 3.2, butt = 7.5, shadow = true) {
   strip(-1, -0.8, 'rgba(0,0,0,0.18)');
   strip(-0.62, -0.28, 'rgba(255,255,255,0.32)'); strip(-0.52, -0.4, 'rgba(255,255,255,0.35)');
 }
+const playerCue = p => CUES.find(q => q.id === (p && p.cue)) || CUES[0];
 function drawCue() {
-  const c = cueBall(), cue = CUES.find(q => q.id === S.cue) || CUES[0];
-  const pull = 8 + G.power * 110, L = 440, x0 = R + pull;
+  const c = cueBall(), cue = playerCue(cur());
+  const pull = 8 + G.power * 110, L = 640, x0 = R + pull;   // full-length cue (about 2/3 of the table)
   ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(G.aim + Math.PI);
   if (!cur().ai) ctx.translate(0, -G.spin.x * R * 0.7);
-  drawFancyCue(ctx, cue, x0, L, 3, 7.5);
+  drawFancyCue(ctx, cue, x0, L, 3, 8.5);
   ctx.restore();
 }
 
@@ -1207,8 +1210,9 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const k = scale * dpr;
-  if (rotated) ctx.setTransform(0, -k, k, 0, RAIL * k, (WORLD_W - RAIL) * k);   // head of table at the bottom
-  else ctx.setTransform(k, 0, 0, k, RAIL * k, RAIL * k);
+  const ox = padX * dpr, oy = padY * dpr;
+  if (rotated) ctx.setTransform(0, -k, k, 0, ox + RAIL * k, oy + (WORLD_W - RAIL) * k);   // head of table at the bottom
+  else ctx.setTransform(k, 0, 0, k, ox + RAIL * k, oy + RAIL * k);
   drawTable();
   updateRacks(); drawRacks(); drawFalling();
   const aiming = G.phase === 'aim' && !G.over && !cueBall().potted;
@@ -1247,7 +1251,8 @@ function frame(t) {
 
 // ====================== INPUT ======================
 function toWorld(e) {
-  const r = canvas.getBoundingClientRect();
+  const b = canvas.getBoundingClientRect();
+  const r = { left: b.left + padX, top: b.top + padY, width: b.width - 2 * padX, height: b.height - 2 * padY };
   if (rotated) {
     const X = (e.clientX - r.left) / r.width * WORLD_H, Y = (e.clientY - r.top) / r.height * WORLD_W;
     return { x: WORLD_W - RAIL - Y, y: X - RAIL };
@@ -1443,6 +1448,7 @@ function startMatch(mode, vi) {
   showScreen('game');
   newGame(mode, vi);
   setPowerUI(0);
+  setSideCues();
   musicStart();
 }
 
@@ -1467,7 +1473,7 @@ $('quitBtn').onclick = () => {
 $('cueBtn').onclick = () => {
   const owned = CUES.filter(c => S.cues.includes(c.id));
   showModal('Your cues', owned.length > 1 ? '<p>Tap a cue to use it.</p>' : '<p>Buy more cues in the Shop.</p>',
-    owned.map(c => ({ label: (S.cue === c.id ? '✓ ' : '') + c.name, cls: S.cue === c.id ? 'green' : 'gray', fn: () => { S.cue = c.id; save(); } })));
+    owned.map(c => ({ label: (S.cue === c.id ? '✓ ' : '') + c.name, cls: S.cue === c.id ? 'green' : 'gray', fn: () => { S.cue = c.id; save(); if (G) { G.players[0].cue = c.id; setSideCues(); } } })));
 };
 
 // ----- menu -----
@@ -1661,6 +1667,16 @@ function renderShop() {
     `<img class="logo-prev" alt="" src="${logoThumb(l)}">`, 'logo')).join('');
 }
 const thumbs = {};
+function cueThumbV(q) {   // upright cue picture for the power sliders at the sides
+  if (thumbs['v' + q.id]) return thumbs['v' + q.id];
+  const c = document.createElement('canvas'); c.width = 24; c.height = 640; const g = c.getContext('2d');
+  g.translate(12, 0); g.rotate(Math.PI / 2); drawFancyCue(g, q, 0, 640, 6.5, 11.5, false);
+  return (thumbs['v' + q.id] = c.toDataURL());
+}
+function setSideCues() {
+  if (!G) return;
+  cues.forEach(pc => { const st = pc.el.querySelector('.pc-stick'); if (st) st.style.backgroundImage = `url(${cueThumbV(playerCue(G.players[pc.i]))})`; });
+}
 function cueThumb(q) {
   if (thumbs['c' + q.id]) return thumbs['c' + q.id];
   const c = document.createElement('canvas'); c.width = 480; c.height = 40; const g = c.getContext('2d');
