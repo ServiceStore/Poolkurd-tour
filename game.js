@@ -198,11 +198,12 @@ function playRec(key, vol, rate = 1, delay = 0) {
   return true;
 }
 let breakUntil = 0;
+const impactVol = (speed, full) => Math.pow(clamp(speed / full, 0, 1), 0.6);
 function sfx(kind, v = 1) {
   if (SDBG) { SDBG.n++; SDBG.last = kind; }
   if (S.muted) return;
   const a = sfxBus(); if (!a) return;
-  v = clamp(v, 0.05, 1);
+  v = clamp(v, 0.02, 1);
   const t = a.currentTime + 0.005;
   if (kind === 'click') {                       // ball hits ball
     const now = performance.now();
@@ -211,10 +212,10 @@ function sfx(kind, v = 1) {
       if (v > 0.35 && playRec('brk', 0.5 + 0.5 * v)) { breakUntil = now + 450; lastClick = now; return; }
     }
     if (now < breakUntil) return;               // the break recording already has the scatter
-    if (now - lastClick < 25) return;
-    if (playRec('ball', 0.15 + 0.85 * v)) { lastClick = now; return; }
+    if (now - lastClick < 12) return;
+    if (playRec('ball', v)) { lastClick = now; return; }
   }
-  const rec = { cue: () => playRec('cue', 0.45 + 0.55 * v), cushion: () => playRec('cushion', 0.15 + 0.75 * v),
+  const rec = { cue: () => playRec('cue', 0.35 + 0.65 * v), cushion: () => playRec('cushion', 0.9 * v),
     pocket: () => playRec('pocket', 0.4 + 0.6 * v), storage: () => playRec('storage', 0.55 * v, 1, 0.25),
     clack: () => playRec('ball', 0.3 * v, 1.08), rattle: () => playRec('cushion', 0.35 * v, 1.2),
     button: () => playRec('button', 0.32, 1.3) }[kind];
@@ -476,7 +477,7 @@ function physicsStep(dt) {
       if (G.shot.firstHit === null) {
         if (a.n === 0) G.shot.firstHit = b.n; else if (b.n === 0) G.shot.firstHit = a.n;
       }
-      sfx('click', -vn / 900);
+      if (-vn > 10) sfx('click', impactVol(-vn, 1400));
     }
   }
   // cushions
@@ -493,7 +494,7 @@ function physicsStep(dt) {
       const vn = b.vx * nx + b.vy * ny;
       if (vn < 0) {
         const ivx = b.vx, ivy = b.vy;
-        b.vx -= (1 + CUSH_E) * vn * nx; b.vy -= (1 + CUSH_E) * vn * ny; sfx('cushion', -vn / 900);
+        b.vx -= (1 + CUSH_E) * vn * nx; b.vy -= (1 + CUSH_E) * vn * ny; if (-vn > 12) sfx('cushion', impactVol(-vn, 1500));
         if (b.n === 0 && b.spinX) {          // side spin: kicks off the rail toward the spin side
           const tx = -ny, ty = nx, sp = Math.hypot(ivx, ivy) || 1;
           const side = Math.sign((-ivy * tx + ivx * ty) / sp) || 1;
