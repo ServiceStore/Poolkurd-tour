@@ -434,8 +434,13 @@ const cur = () => G.players[G.turn];
 const cueBall = () => G.balls[0];
 const live = () => G.balls.filter(b => !b.potted);
 
-function rack() {
+function rack(order) {
   const balls = [new Ball(0, HEAD.x, HEAD.y)];
+  if (order) {                                      // online: the same rack as the friend's phone
+    let k = 1; const dx = R * Math.sqrt(3) + 0.3, dy = 2 * R + 0.3;
+    for (let row = 0; row < 5; row++) for (let j = 0; j <= row; j++) balls.push(new Ball(order[k++], FOOT.x + row * dx, FOOT.y + (j - row / 2) * dy));
+    return balls;
+  }
   const sol = shuffle([1, 2, 3, 4, 5, 6, 7]), str = shuffle([9, 10, 11, 12, 13, 14, 15]);
   const slots = new Array(15);
   slots[4] = 8;                                     // 8-ball in the middle
@@ -450,16 +455,19 @@ function rack() {
   return balls;
 }
 
-function newGame(mode, vi) {
+function newGame(mode, vi, net) {
   const v = VENUES[vi];
   G = {
-    mode, vi, venue: v, balls: rack(),
-    players: mode === 'ai'
+    mode, vi, venue: v, balls: rack(net && net.rack),
+    players: net
+      ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
+         { name: net.opp.name, group: null, ai: true, remote: true, cue: net.opp.cue, photo: net.opp.photo, color: '#c0392b', level: net.opp.level }]
+      : mode === 'ai'
       ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
          { name: pick(AI_NAMES), group: null, ai: true, cue: CUES[0].id, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) }]
       : [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
          { name: 'Player 2', group: null, ai: false, cue: CUES[0].id, photo: null, color: '#c0392b', level: '' }],
-    turn: Math.random() < 0.5 ? 0 : 1,
+    turn: net ? net.turn : Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
     shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0, falling: [], breakPending: true,
   };
@@ -590,6 +598,8 @@ function shoot(power) {
   if (!G || G.phase !== 'aim' || G.over) return;
   power = clamp(power, 0.02, 1);
   const p = cur(), c = cueBall();
+  if (G.mode === 'online' && !p.remote) netShotSent(power, G.spin);
+  G.netDone = false; G.acc = 0;
   G.shot = { firstHit: null, potted: [], scratch: false, open: !p.group, cleared: !!p.group && remaining(p.group) === 0 };
   const sp = power * MAX_SPEED * cuePow(playerCue(cur()));
   c.vx = Math.cos(G.aim) * sp; c.vy = Math.sin(G.aim) * sp;
@@ -646,7 +656,7 @@ function endShot() {
 function finish(winner, reason) {
   G.over = true; G.phase = 'over'; updateHUD(); musicStop();
   let title, body = `<p>${reason}</p>`, won = true;
-  if (G.mode === 'ai') {
+  if (G.mode === 'ai' || G.mode === 'online') {
     won = winner === 0;
     const lv = S.level, xp = won ? 40 + G.vi * 20 : 10;
     if (won) { S.coins += G.venue.prize; S.earned += G.venue.prize; S.wins++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak); }
@@ -661,6 +671,10 @@ function finish(winner, reason) {
   }
   sfx(won ? 'win' : 'lose');
   const mode = G.mode, vi = G.vi;
+  if (mode === 'online') return setTimeout(() => showModal(title, body, [
+    ...(NET.role ? [{ label: `Rematch (¢${fmt(VENUES[vi].fee)})`, cls: 'green', fn: netAgain }] : []),
+    { label: 'Back to Tables', cls: 'blue', fn: netLeave },
+  ]), 700);
   setTimeout(() => showModal(title, body, [
     { label: mode === 'ai' ? `Rematch (¢${fmt(VENUES[vi].fee)})` : 'Rematch', cls: 'green', fn: () => startMatch(mode, vi) },
     { label: 'Back to Tables', cls: 'blue', fn: () => showScreen('venues') },
@@ -1545,6 +1559,7 @@ function canSip(i) {
 function teaSip(i) {
   if (!canSip(i)) return;
   teas[i].anim = { t: 0, from: teas[i].level, sipped: false };
+  if (i === 0 && G.mode === 'online' && NET.role) netSend('sip');
 }
 teas.forEach(t => t.el.addEventListener('pointerdown', e => {
   e.preventDefault(); audio();
@@ -2027,15 +2042,22 @@ let last = 0, screen = 'home';
 function frame(t) {
   const dt = Math.min(0.033, (t - last) / 1000 || 0); last = t;
   if (G && screen === 'game') {
-    if (G.phase === 'moving') {
-      const n = 12;
-      for (let i = 0; i < n; i++) physicsStep(dt / n);
+    netTick(dt);
+    if (netHold()) {                       // online: waiting to hear where the friend's balls stopped
+    } else if (G.phase === 'moving') {
+      if (G.mode === 'online') {             // fixed steps so both phones roll the balls the same way
+        G.acc = (G.acc || 0) + dt; let k = 0;
+        while (G.acc >= 1 / 60 && k++ < 4 && G.phase === 'moving') { for (let i = 0; i < 12; i++) physicsStep(1 / 720); G.acc -= 1 / 60; }
+      } else { const n = 12; for (let i = 0; i < n; i++) physicsStep(dt / n); }
       // short pause once everything has stopped, before the result is decided
-      if (G.balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) { G.phase = 'settle'; G.waitT = SETTLE_PAUSE; }
+      if (G.phase === 'moving' && G.balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) {
+        G.phase = 'settle'; G.waitT = SETTLE_PAUSE;
+        if (G.mode === 'online' && !cur().remote) netResultSend();
+      }
     } else if (G.phase === 'settle' || G.phase === 'switch') {
       G.waitT -= dt;
       if (G.waitT <= 0) { if (G.phase === 'settle') endShot(); else G.phase = 'aim'; }
-    } else if (G.phase === 'aim' && !G.over && cur().ai) aiUpdate(dt);
+    } else if (G.phase === 'aim' && !G.over && cur().ai) { if (cur().remote) netAimUpdate(dt); else aiUpdate(dt); }
     teaUpdate(dt);
     draw();
     setPowerUI(G.phase === 'aim' ? G.power : 0);
@@ -2234,32 +2256,274 @@ function updateHUD() {
   });
 }
 
-function startMatch(mode, vi) {
+function startMatch(mode, vi, net) {
   const v = VENUES[vi];
+  if (mode === 'online') { S.coins = Math.max(0, S.coins - v.fee); save(); sfx('coin'); }
   if (mode === 'ai') {
     if (S.level < v.level) return showModal('Locked', `<p>Reach level ${v.level} to play at ${v.name}.</p>`, [{ label: 'OK' }]);
     if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} to enter ${v.name}.</p>`, [{ label: 'OK', fn: () => showScreen('venues') }]);
     S.coins -= v.fee; save(); sfx('coin');
   }
   showScreen('game');
-  newGame(mode, vi);
+  newGame(mode, vi, net);
   setPowerUI(0);
   setSideCues();
   teaReset();
   musicStart();
 }
 
+// ====================== ONLINE: PLAY A FRIEND WITH A CODE ======================
+// Two phones meet in a small Firebase Realtime Database "room" named by a 4-number code.
+// Each phone plays every shot itself; then the phone that shot sends where every ball stopped,
+// so both tables always end up exactly the same.
+const NET_DB_DEFAULT = 'https://poolkurd-tour-default-rtdb.europe-west1.firebasedatabase.app';   // Firebase Realtime Database
+const NET_DB = (localStorage.getItem('pkt_db') || NET_DB_DEFAULT).replace(/\/+$/, '');
+const NET = { role: null, code: null, es: null, room: {}, seen: new Set(), n: 0, shots: [], results: [], again: {},
+  liveT: 0, liveKey: '', hbT: 0, seenHb: 0, aimT: null, gone: false, warned: false };
+const netOn = () => !!(G && G.mode === 'online');
+const otherRole = () => (NET.role === 'host' ? 'guest' : 'host');
+const netUrl = path => `${NET_DB}/rooms/${NET.code}${path ? '/' + path : ''}.json`;
+async function netReq(method, path, body) {
+  const r = await fetch(netUrl(path), { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw new Error('net ' + r.status);
+  return r.json();
+}
+const netSend = (t, d = {}) => netReq('POST', 'msgs', Object.assign({ from: NET.role, t, n: NET.n }, d)).catch(() => {});
+function netMe() {
+  return { name: S.name, level: S.level, cue: S.cue, photo: S.photo && S.photo.length < 60000 ? S.photo : null };
+}
+function netClose() {
+  if (NET.es) NET.es.close();
+  Object.assign(NET, { role: null, code: null, es: null, room: {}, seen: new Set(), n: 0, shots: [], results: [], again: {}, aimT: null, gone: false, warned: false });
+}
+function netListen() {
+  const es = NET.es = new EventSource(netUrl(''));
+  const on = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && typeof m.path === 'string') netApply(m.path, m.data, e.type === 'patch'); };
+  es.addEventListener('put', on); es.addEventListener('patch', on);
+}
+function netApply(path, data, patch) {               // keep our own copy of the room up to date
+  const parts = path.split('/').filter(Boolean);
+  if (!parts.length) NET.room = patch ? Object.assign(NET.room, data) : (data || {});
+  else {
+    let o = NET.room; for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]] = (o[parts[i]] && typeof o[parts[i]] === 'object') ? o[parts[i]] : {};
+    const k = parts[parts.length - 1];
+    if (data === null) delete o[k]; else o[k] = patch ? Object.assign(o[k] || {}, data) : data;
+  }
+  netReact(parts[0]);
+}
+function netReact(what) {
+  if (!NET.role) return;
+  const R2 = NET.room, other = otherRole();
+  if (!what || what === 'hb') NET.seenHb = performance.now();
+  if (NET.role === 'host' && R2.guest && !R2.setup && NET.n === 0 && !NET.making) {      // friend arrived: set up the first game
+    NET.making = true; netSetup(1);
+  }
+  if (R2.setup && R2.setup.n > NET.n) netStartGame(R2.setup);
+  const msgs = R2.msgs || {};
+  Object.keys(msgs).sort().forEach(k => {
+    if (NET.seen.has(k)) return; NET.seen.add(k);
+    const m = msgs[k]; if (!m || m.from === NET.role) return;
+    if (m.t === 'bye') return netBye();
+    if (m.n !== NET.n) return;
+    if (m.t === 'shot') NET.shots.push(m);
+    else if (m.t === 'result') NET.results.push(Object.assign(m, { at: performance.now() }));
+    else if (m.t === 'again') { NET.again[other] = true; netAgainCheck(); }
+    else if (m.t === 'sip' && netOn() && canSip(1)) teaSip(1);
+  });
+  const lv = R2.live && R2.live[other];
+  if (lv && lv.n === NET.n && netOn() && cur().remote && G.phase === 'aim') NET.aimT = lv;
+}
+function netSetup(n) {
+  const order = rack().map(b => b.n);
+  return netReq('PUT', 'setup', { n, rack: order, first: Math.random() < 0.5 ? 'host' : 'guest' }).catch(() => netFail());
+}
+function netStartGame(s) {
+  NET.n = s.n; NET.shots = []; NET.results = []; NET.again = {}; NET.aimT = null; NET.seenHb = performance.now(); NET.warned = false;
+  const o = NET.room[otherRole()] || { name: 'Friend' }, vi = NET.room.venue | 0;
+  const opp = { name: (o.name || 'Friend').slice(0, 14), level: o.level || '', cue: CUES.some(c => c.id === o.cue) ? o.cue : CUES[0].id, photo: o.photo || null };
+  const go = () => { netBoxHide(); hideModal(); startMatch('online', vi, { rack: s.rack, turn: s.first === NET.role ? 0 : 1, opp }); };
+  if (s.n === 1) { netUiFound(opp, vi, s.first === NET.role); setTimeout(go, 2600); } else go();
+}
+function netAgain() {
+  const v = VENUES[NET.room.venue | 0];
+  if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} for a rematch.</p>`, [{ label: 'OK', fn: netLeave }]);
+  NET.again[NET.role] = true; netSend('again');
+  showModal('Rematch', `<p>Waiting for <b>${netEsc(G.players[1].name)}</b>…</p>`, [{ label: 'Leave', cls: 'red', fn: netLeave }]);
+  netAgainCheck();
+}
+function netAgainCheck() { if (NET.role === 'host' && NET.again.host && NET.again.guest) { NET.again = {}; netSetup(NET.n + 1); } }
+function netLeave() {
+  if (NET.role) { netSend('bye'); netClose(); }
+  if (G && G.mode === 'online') { G.over = true; musicStop(); }
+  netBoxHide(); showScreen('venues');
+}
+function netBye() {
+  const name = netOn() ? G.players[1].name : 'Your friend';
+  NET.gone = true;
+  if (netOn() && !G.over && screen === 'game') { netClose(); return finish(0, `${name} left the game.`); }
+  netClose(); netBoxHide(); hideModal();
+  if (screen === 'game') showModal('Friend left', `<p>${netEsc(name)} left.</p>`, [{ label: 'Back to Tables', cls: 'blue', fn: () => showScreen('venues') }]);
+  else showToast(`${name} left`, 2600);
+}
+function netFail(msg) {
+  netClose(); netBoxHide();
+  showModal('Online', `<p>${msg || 'Could not reach the game server. Check your internet and try again.'}</p>`, [{ label: 'OK' }]);
+}
+const netEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// --- each frame during an online match ---
+function netTick(dt) {
+  if (!NET.role) return;
+  const t = performance.now();
+  if (t - NET.hbT > 4000) { NET.hbT = t; netReq('PUT', 'hb/' + NET.role, Date.now()).catch(() => {}); }
+  if (!netOn() || G.over) return;
+  if (t - NET.seenHb > 15000) { if (!NET.warned) { NET.warned = true; showToast(`Waiting for ${G.players[1].name}… (connection)`, 4000); } }
+  else NET.warned = false;
+  // tell the friend where we are aiming (a few times a second)
+  if (G.phase === 'aim' && !cur().remote && t - NET.liveT > 140) {
+    const c = cueBall(), key = [G.aim.toFixed(3), c.x | 0, c.y | 0, G.power.toFixed(2)].join();
+    if (key !== NET.liveKey) { NET.liveT = t; NET.liveKey = key; netReq('PUT', 'live/' + NET.role, { n: NET.n, aim: G.aim, cx: c.x, cy: c.y, pw: G.power }).catch(() => {}); }
+  }
+}
+function netAimUpdate(dt) {                         // the friend's turn: show their aim, then play their shot
+  G.ai = { stage: 'aim' };
+  const L = NET.aimT;
+  if (L) {
+    let d = L.aim - G.aim; d = Math.atan2(Math.sin(d), Math.cos(d));
+    G.aim += d * Math.min(1, dt * 14); G.power = L.pw || 0;
+    if (G.ballInHand) { const c = cueBall(); c.x = L.cx; c.y = L.cy; }
+  }
+  if (NET.shots.length) {
+    const m = NET.shots.shift(), c = cueBall();
+    c.x = m.cx; c.y = m.cy; G.aim = m.aim; G.spin = { x: m.sx, y: m.sy };
+    if (m.cue) G.players[1].cue = m.cue;
+    NET.aimT = null; G.ai = null; shoot(m.power);
+  }
+}
+function netShotSent(power, spin) {
+  const c = cueBall();
+  netSend('shot', { aim: G.aim, power, sx: spin.x, sy: spin.y, cx: c.x, cy: c.y, cue: G.players[0].cue });
+}
+function netResultSend() {
+  netSend('result', { balls: G.balls.map(b => [b.x, b.y, b.potted ? 1 : 0, b.pottedBy == null ? -1 : (b.pottedBy === 0 ? 'me' : 'you'), b.potIdx || 0]),
+    shot: { firstHit: G.shot.firstHit, potted: G.shot.potted, scratch: G.shot.scratch } });
+}
+function netHold() {                                // the friend shot: wait for where their balls really stopped
+  if (!netOn() || !cur().remote || G.netDone) return false;
+  const r = NET.results[0];
+  if (!r) return G.phase === 'settle';
+  if (G.phase === 'moving' && performance.now() - r.at < 2500) return false;   // let our own copy finish rolling first
+  NET.results.shift();
+  r.balls.forEach((a, i) => {
+    const b = G.balls[i]; if (!b) return;
+    b.x = a[0]; b.y = a[1]; b.vx = b.vy = 0; b.spinX = b.spinY = 0; b.potted = !!a[2];
+    b.pottedBy = a[3] === 'me' ? 1 : a[3] === 'you' ? 0 : undefined; b.potIdx = a[4];   // "me" in their message is player 1 here
+  });
+  G.falling = G.falling.filter(f => G.balls.some(b => b.n === f.n && b.potted));
+  G.potCount = Math.max(G.potCount, ...G.balls.map(b => b.potIdx || 0));
+  Object.assign(G.shot, r.shot); G.netDone = true;
+  G.phase = 'settle'; G.waitT = Math.min(G.waitT || SETTLE_PAUSE, SETTLE_PAUSE);
+  updateHUD(); return false;
+}
+
+// --- the "Play a friend online" window ---
+function netBox() {
+  let b = $('netBox');
+  if (!b) { b = document.createElement('div'); b.id = 'netBox'; b.className = 'netbox'; document.body.appendChild(b); }
+  b.classList.add('show'); return b;
+}
+const netBoxHide = () => { const b = $('netBox'); if (b) b.classList.remove('show'); };
+const NB_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const NB_KEYS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>';
+function netUiChoose() {
+  audio();
+  if (!NET_DB) return showModal('Play a friend online', '<p>Online play is almost ready. It will be switched on very soon!</p>', [{ label: 'OK', cls: 'green' }]);
+  const b = netBox();
+  b.innerHTML = `<div class="nb"><h2>Play a friend online</h2><p>Each player uses their own phone. One makes a game, the other joins with the code.</p>
+    <div class="nb-two"><button class="nb-big g" id="nbMake">${NB_PLUS}Make a game<small>You get a code to send your friend</small></button>
+    <button class="nb-big b" id="nbJoin">${NB_KEYS}Join a game<small>Type the code your friend sent</small></button></div>
+    <div class="nb-row"><button class="nb-btn" id="nbBack">Back</button></div></div>`;
+  $('nbMake').onclick = netCreate; $('nbJoin').onclick = () => netUiJoin('');
+  $('nbBack').onclick = netBoxHide;
+}
+async function netCreate() {
+  const v = VENUES[S.venue];
+  if (S.level < v.level) return showModal('Locked', `<p>Reach level ${v.level} to play at ${v.name}.</p>`, [{ label: 'OK' }]);
+  if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} to play at ${v.name}.</p>`, [{ label: 'OK' }]);
+  netClose(); NET.role = 'host';
+  netBox().innerHTML = '<div class="nb"><h2>Making your game…</h2><div class="nb-wait"><i class="nb-spin"></i>Please wait</div></div>';
+  try {
+    for (let i = 0; i < 8; i++) {
+      NET.code = String(1000 + Math.floor(Math.random() * 9000));
+      const r = await netReq('GET', '');
+      if (r && r.created && Date.now() - r.created < 3 * 3600e3) continue;          // that code is in use
+      await netReq('PUT', '', { created: { '.sv': 'timestamp' }, venue: S.venue, host: netMe() });
+      netListen(); return netUiHost();
+    }
+    netFail('Could not make a code. Please try again.');
+  } catch (e) { netFail(); }
+}
+function netUiHost() {
+  const v = VENUES[S.venue], code = NET.code, link = `${location.origin}${location.pathname}?join=${code}`;
+  netBox().innerHTML = `<div class="nb"><h2>Your game code</h2><p>Send this code to your friend. When they type it on their phone, the game starts.</p>
+    <div class="nb-code">${[...code].map(d => `<span>${d}</span>`).join('')}</div>
+    <div class="nb-wait"><i class="nb-spin"></i>Waiting for your friend… · ${netEsc(v.name)} · Entry ¢${fmt(v.fee)}</div>
+    <div class="nb-row"><button class="nb-btn wa" id="nbWa">Send on WhatsApp</button><button class="nb-btn" id="nbCopy">Copy code</button><button class="nb-btn" id="nbCancel">Cancel</button></div></div>`;
+  $('nbWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`Play Kurdish Pool Tour with me! 🎱 My code: ${code}\n${link}`), '_blank');
+  $('nbCopy').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(() => showToast('Code copied'), () => showToast('Code: ' + code)); };
+  $('nbCancel').onclick = () => { netReq('DELETE', '').catch(() => {}); netClose(); netBoxHide(); };
+}
+function netUiJoin(start) {
+  let code = (start || '').replace(/\D/g, '').slice(0, 4);
+  const b = netBox();
+  const draw = () => {
+    b.innerHTML = `<div class="nb"><h2>Join a game</h2><p>Type the 4-number code your friend sent you.</p>
+      <div class="nb-code in">${[0, 1, 2, 3].map(i => `<span class="${i === code.length ? 'cur' : ''}">${code[i] || ''}</span>`).join('')}</div>
+      <div class="nb-pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map(k => `<button data-k="${k}" class="${k === '✓' ? 'ok' : ''}"${k === '✓' && code.length < 4 ? ' disabled' : ''}>${k}</button>`).join('')}</div>
+      <div class="nb-row"><button class="nb-btn" id="nbBack">Back</button></div></div>`;
+    b.querySelectorAll('[data-k]').forEach(x => x.onclick = () => {
+      const k = x.dataset.k;
+      if (k === '⌫') code = code.slice(0, -1); else if (k === '✓') return netJoin(code); else if (code.length < 4) code += k;
+      draw(); if (code.length === 4 && k !== '⌫') netJoin(code);
+    });
+    $('nbBack').onclick = netBoxHide;
+  };
+  draw();
+}
+async function netJoin(code) {
+  netClose(); NET.role = 'guest'; NET.code = code;
+  netBox().innerHTML = '<div class="nb"><h2>Joining…</h2><div class="nb-wait"><i class="nb-spin"></i>Looking for game ' + code + '</div></div>';
+  try {
+    const r = await netReq('GET', '');
+    if (!r || !r.host) return netFail(`There is no game with the code <b>${code}</b>. Check the number with your friend.`);
+    if (r.guest) return netFail('That game already has two players.');
+    const v = VENUES[r.venue | 0];
+    if (S.coins < v.fee) return netFail(`You need ¢${fmt(v.fee)} to play at ${netEsc(v.name)}.`);
+    await netReq('PUT', 'guest', netMe());
+    netListen();
+  } catch (e) { netFail(); }
+}
+function netUiFound(opp, vi, meFirst) {
+  const av = (p, col) => p.photo ? `<div class="nb-av"><img alt="" src="${p.photo}"></div>` : `<div class="nb-av" style="background:${col}">${netEsc(((p.name || '?').trim()[0] || '?').toUpperCase())}</div>`;
+  const v = VENUES[vi];
+  netBox().innerHTML = `<div class="nb"><h2>Friend found!</h2>
+    <div class="nb-vs"><div>${av({ name: S.name, photo: S.photo }, '#2f6fd8')}${netEsc(S.name)}</div><b>VS</b><div>${av(opp, '#c0392b')}${netEsc(opp.name)}</div></div>
+    <p>${netEsc(v.name)} · Entry ¢${fmt(v.fee)} · Win ¢${fmt(v.prize)} — ${meFirst ? 'you break first' : netEsc(opp.name) + ' breaks first'}</p>
+    <div class="nb-wait"><i class="nb-spin"></i>Starting…</div></div>`;
+}
+
 function leaveMatch() {
-  const ai = G.mode === 'ai';
+  const ai = G.mode === 'ai' || G.mode === 'online';
   showModal('Leave match?', ai ? '<p>Leaving counts as a loss and you lose your entry fee.</p>' : '<p>The match will end.</p>', [
     { label: 'Stay', cls: 'green' },
-    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); showScreen('venues'); } },
+    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); if (G.mode === 'online') netLeave(); else showScreen('venues'); } },
   ]);
 }
 $('quitBtn').onclick = () => {
   if (!G || G.over) { musicStop(); return showScreen('venues'); }
-  const body = G.mode === 'ai' ? `<p>Prize <b>¢${fmt(G.venue.prize)}</b></p>` : '<p>Friendly match</p>';
-  showModal(G.mode === 'ai' ? G.venue.name : 'Menu', body, [
+  const paid = G.mode === 'ai' || G.mode === 'online';
+  const body = paid ? `<p>Prize <b>¢${fmt(G.venue.prize)}</b></p>` : '<p>Friendly match</p>';
+  showModal(paid ? G.venue.name : 'Menu', body, [
     { label: 'Resume', cls: 'green' },
     { label: S.muted ? '🔇 Sound effects: off' : '🔊 Sound effects: on', cls: 'blue', fn: () => { S.muted = !S.muted; save(); renderSettings(); } },
     { label: S.music ? '🎵 Kurdish music: on' : '🎵 Kurdish music: off', cls: S.music ? 'blue' : 'gray', fn: () => { S.music = !S.music; save(); renderSettings(); musicStart(); } },
@@ -2647,6 +2911,8 @@ $('vBack').onclick = () => showScreen('home');
 $('menuBack').onclick = () => showScreen('home');
 $('vSingle').onclick = () => { audio(); startMatch('ai', S.venue); };
 $('vTwo').onclick = () => { audio(); startMatch('friend', S.venue); };
+$('vOnline').onclick = netUiChoose;
+{ const j = new URLSearchParams(location.search).get('join'); if (j && /^\d{4}$/.test(j) && NET_DB) setTimeout(() => { showScreen('venues'); netUiJoin(j); }, 400); }
 const SHOP = {
   cue: { list: CUES, owned: 'cues' }, cloth: { list: CLOTHS, owned: 'cloths' },
   wood: { list: WOODS, owned: 'woods' }, logo: { list: LOGOS, owned: 'logos' },

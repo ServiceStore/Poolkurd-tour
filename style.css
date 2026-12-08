@@ -522,3 +522,36 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 #menu .ci.spin { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd770' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M20 12a8 8 0 1 1-3-6.2'/%3E%3Cpath d='M17 2v4h-4'/%3E%3C/svg%3E"); }
 #menu .cstats-key { display: flex; gap: 14px; align-self: center; font-size: 12px; color: #cdb9a0; margin: -4px 0 8px; }
 #menu .cstats-key span { display: flex; align-items: center; gap: 2px; }
+
+/* ---------- play a friend online ---------- */
+.vbtn.green { background: linear-gradient(#5fd46a, #23862d); }
+.v-panel .vbtn:not(.dark) { min-height: clamp(42px, 13vh, 56px); }
+.v-panel { gap: 7px; }
+.netbox { position: fixed; inset: 0; background: #000c; display: none; place-items: center; z-index: 120; padding: 10px; }
+.netbox.show { display: grid; }
+.nb { width: min(620px, 94vw); max-height: 96vh; overflow-y: auto; border-radius: 22px; border: 2px solid #c9a24a; padding: 14px 20px; text-align: center; color: #fff;
+  background: radial-gradient(ellipse at 50% 0%, #ffd77022, transparent 60%), linear-gradient(#2b1d14, #150e09); box-shadow: 0 20px 50px #000; }
+.nb h2 { color: #ffd770; margin: 0 0 4px; font-size: 22px; } .nb p { margin: 4px 0 10px; color: #e6d6c0; font-size: 14px; }
+.nb-two { display: flex; gap: 14px; justify-content: center; }
+.nb-big { flex: 1; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 800; font-size: 17px; color: #fff; box-shadow: inset 0 1px 0 #fff5, 0 6px 14px #0008; }
+.nb-big small { font-weight: 500; font-size: 12px; opacity: .9; } .nb-big svg { width: 34px; height: 34px; }
+.nb-big.g { background: linear-gradient(#ffe08a, #e3a21d); color: #3a2200; } .nb-big.b { background: linear-gradient(#5fb8ff, #1f63d6); }
+.nb-code { display: flex; gap: 10px; justify-content: center; margin: 6px 0 10px; }
+.nb-code span { width: 56px; height: 66px; border-radius: 14px; display: grid; place-items: center; font-size: 38px; font-weight: 900; color: #3a2200;
+  background: linear-gradient(#fff6d6, #ffd770); box-shadow: inset 0 -4px 0 #d9a52a, 0 6px 14px #0008; }
+.nb-code.in span { background: #0007; color: #fff; box-shadow: inset 0 0 0 2px #ffd77066; }
+.nb-code.in span.cur { box-shadow: inset 0 0 0 3px #ffd770, 0 0 14px #ffd77088; }
+.nb-wait { display: flex; align-items: center; gap: 10px; justify-content: center; color: #cdb9a0; font-size: 14px; margin: 6px 0; }
+.nb-spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #ffd77044; border-top-color: #ffd770; animation: spin 0.9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.nb-row { display: flex; gap: 10px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.nb-btn { border-radius: 20px; padding: 8px 18px; font-weight: 800; color: #fff; background: #ffffff18; }
+.nb-btn.wa { background: linear-gradient(#4be27a, #1fa855); }
+.nb-pad { display: grid; grid-template-columns: repeat(6, 48px); gap: 6px; justify-content: center; }
+.nb-pad button { height: 40px; border-radius: 10px; background: #ffffff14; color: #fff; font-size: 18px; font-weight: 700; }
+.nb-pad button.ok { background: linear-gradient(#7be067, #2f9a2a); } .nb-pad button:disabled { opacity: .35; }
+.nb-pad button:active { transform: translateY(1px); background: #ffffff30; }
+.nb-vs { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 8px 0; font-weight: 700; }
+.nb-vs > b { font-size: 26px; color: #ffd770; }
+.nb-av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 900; border: 3px solid #ffd770; overflow: hidden; margin: 0 auto 4px; }
+.nb-av img { width: 100%; height: 100%; object-fit: cover; }
