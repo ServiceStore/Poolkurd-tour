@@ -1477,6 +1477,197 @@ function teaUpdate(dt) {
   });
 }
 
+// ====================== OSMAN'S CAFÉ: TIME OF DAY ======================
+// On the table-choice screen Osman's café follows the phone's clock: bright morning, softer afternoon,
+// evening lit by the glass lamp on the wall, and night. In the evening and at night he switches the lamp on.
+// He greets the player word by word (mouth moving with each syllable) and blinks now and then.
+// Lighting works like real light: each pixel's own colour is multiplied by how much light reaches it (M)
+// plus a little light added on top (A); shiny bits also reflect the lamp (spec).
+const CAFE_GREET = { morning: 'بەیانیت باش!', afternoon: 'نیوەڕۆت باش!', evening: 'ئێوارەت باش!', night: 'سلاو، شەوباش!' };
+const CAFE_ASK = 'دەتەوێ یاری بکەی؟';
+const dayPeriod = (d = new Date()) => { const h = d.getHours(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night'; };
+const cafe = { ready: false, period: '', lit: 1, litFrom: 0, words: [], talk: null, blink: 0, nextBlink: 2, mouth: 0, dirty: true, active: false, t: 0 };
+function cafeBuild(card) {
+  if (cafe.cv) return;
+  const img = new Image();
+  img.onload = () => {
+    const W = img.naturalWidth, H = img.naturalHeight, k = W / 704;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.className = 'cafe-cv';
+    const base = document.createElement('canvas'); base.width = W; base.height = H;
+    const bg = base.getContext('2d', { willReadFrequently: true }); bg.drawImage(img, 0, 0);
+    const bub = document.createElement('div'); bub.className = 'obub'; bub.dir = 'rtl';
+    card.insertBefore(cv, card.children[1]); card.insertBefore(bub, card.children[2]);
+    // the face area that changes while he talks/blinks (in 704-wide design units)
+    const F = [430, 92, 100, 80].map(v => Math.round(v * k));
+    Object.assign(cafe, { img, cv, g: cv.getContext('2d'), base, bg, bub, W, H, k, F,
+      clean: bg.getImageData(0, 0, W, H), face: bg.getImageData(F[0], F[1], F[2], F[3]), out: cv.getContext('2d').createImageData(W, H), ready: true });
+    cafe.skin = [0, 1].map(i => { const p = bg.getImageData(Math.round([485, 500][i] * k), Math.round([111, 106][i] * k), 1, 1).data; return `rgb(${p[0]},${p[1]},${p[2]})`; });
+    cafeMaps(); cafe.dirty = true; cafeDraw(true);
+    if (screen === 'venues') cafeEnter();
+  };
+  img.src = VENUE_OSMAN_IMG;
+}
+// light maps for the current time of day (computed once, then reused every frame)
+function cafeMaps() {
+  const { W, H, k } = cafe, N = W * H, p = dayPeriod();
+  cafe.period = p;
+  const Mon = new Float32Array(N * 3), Aon = new Float32Array(N * 3), Moff = new Float32Array(N * 3), Aoff = new Float32Array(N * 3);
+  const Sp = (p === 'evening') ? new Float32Array(N) : null;
+  const LX = 30 * k, LY = 100 * k, s = k;   // glass lamp on the wall
+  const lampC = [1, 0.74, 0.46];
+  for (let y = 0, j = 0; y < H; y++) for (let x = 0; x < W; x++, j++) {
+    const X = x / s, Y = y / s, r = Math.hypot(X - 30, Y - 100), q = j * 3;
+    const lampOff = 1 - 0.45 * Math.exp(-r * r / (2 * 38 * 38));
+    let m = [1, 1, 1], a = [0, 0, 0], m0 = null, a0 = null;
+    if (p === 'morning') {
+      const sc = [120, 150, 190].map(v => v / 255 * 0.22), c = [232 / 255, 240 / 255, 1];
+      // a little sunlight from outside reaches only the black ball (and the cloth right around it)
+      const BX = 559, BY = 620, BR = 28, rb = Math.hypot(X - BX, Y - BY), ball = clamp((BR - rb) / 1.5, 0, 1);
+      const patch = Math.exp(-(((X - BX - 6) / 70) ** 2 + ((Y - BY + 4) / 42) ** 2)) * (1 - ball);
+      const gx = BX + 11, gy = BY - 13, gl = Math.exp(-((X - gx) ** 2 + (Y - gy) ** 2) / (2 * 3.2 * 3.2));
+      const sheen = Math.exp(-((X - BX - 13) ** 2 / (2 * 81) + (Y - BY + 8) ** 2 / (2 * 169))) * ball;
+      const star = (Math.exp(-((Y - gy) ** 2) / 1.62) * Math.exp(-Math.abs(X - gx) / 9) + Math.exp(-((X - gx) ** 2) / 1.62) * Math.exp(-Math.abs(Y - gy) / 9)) * 0.7 * clamp(1.2 - rb / BR * 0.4, 0, 1);
+      const sun = [1, 0.97, 0.85], gc = [1, 0.98, 0.9], add = 0.3 * sheen + gl * ball + star;
+      for (let i = 0; i < 3; i++) { const f = lampOff * (1 + 0.32 * patch * sun[i]); m[i] = (1 - sc[i]) * c[i] * f; a[i] = sc[i] * c[i] * f + add * gc[i]; }
+    } else if (p === 'afternoon') {
+      const w = 0.10 * clamp(1 - Math.hypot(X - 704, Y) / 900, 0, 1), base = [0.86, 0.85, 0.83], tint = [1, 0.95, 0.85];
+      for (let i = 0; i < 3; i++) m[i] = (base[i] + w * tint[i]) * lampOff;
+    } else if (p === 'evening') {
+      const amb = [0.40, 0.40, 0.48], fall = 1 / (1 + (r / 360) ** 1.6), glow = Math.exp(-r * r / (2 * 55 * 55)), halo = 0.35 * Math.exp(-r * r / (2 * 120 * 120));
+      const hc = [1, 0.65, 0.3];
+      for (let i = 0; i < 3; i++) { m[i] = (amb[i] + 1.25 * fall * lampC[i]) * (1 - 0.6 * glow) + 0.69 * glow; a[i] = halo * hc[i]; }
+      Sp[j] = 0.55 / (1 + (r / 450) ** 1.6);
+      m0 = amb.map(v => v * lampOff); a0 = [0, 0, 0];
+    } else {   // night: dark blue room, lamp + sign + light over the table
+      const amb = [62 / 255, 70 / 255, 120 / 255];
+      const pool = (cx, cy, R, al) => { const t = Math.hypot(X - cx, Y - cy) / R; return t >= 1 ? 0 : t < 0.55 ? al * (1 - 0.45 * t / 0.55) : al * 0.55 * (1 - t) / 0.45; };
+      const mask = Math.min(1, pool(30, 100, 190, 0.95) + pool(420, 400, 340, 0.95) + pool(215, 145, 140, 0.6));
+      const warm = (cx, cy, R, al) => { const t = Math.hypot(X - cx, Y - cy) / R; return t >= 1 ? 0 : al * (1 - t); };
+      const wa = warm(30, 100, 110, 0.45), wb = warm(400, 380, 300, 0.10), wc = [1, 170 / 255, 70 / 255], wd = [1, 140 / 255, 40 / 255];
+      for (let i = 0; i < 3; i++) { m[i] = amb[i] + (1 - amb[i]) * mask; a[i] = wa * (wc[i] * 0.6 + wd[i] * 0.4) + wb * wc[i]; }
+      m0 = amb.map(v => v * lampOff); a0 = [0, 0, 0];
+    }
+    for (let i = 0; i < 3; i++) { Mon[q + i] = m[i]; Aon[q + i] = a[i]; Moff[q + i] = m0 ? m0[i] : m[i]; Aoff[q + i] = a0 ? a0[i] : a[i]; }
+  }
+  Object.assign(cafe, { Mon, Aon, Moff, Aoff, Sp, lampC, hasLamp: p === 'evening' || p === 'night' });
+}
+// Osman's face: mouth (open 0..1) and eyelids (blink 0..1) drawn on the clean picture before the light is applied
+function cafeFace() {
+  const { bg, k, F, face } = cafe, o = cafe.mouth, b = cafe.blink;
+  bg.putImageData(face, F[0], F[1]);
+  const P = (x, y) => [x * k, y * k];
+  if (o > 0.03) {
+    bg.save();
+    const [lx, ly] = P(460, 153.5), [rx, ry] = P(486.5, 152.5), [cx, cy] = P(473, 154 + o * 26);
+    const mouth = () => { bg.beginPath(); bg.moveTo(lx, ly); bg.quadraticCurveTo(...P(473, 149.5), rx, ry); bg.quadraticCurveTo(cx, cy, lx, ly); bg.closePath(); };
+    mouth(); bg.fillStyle = '#4b1a12'; bg.fill(); bg.save(); mouth(); bg.clip();
+    bg.fillStyle = '#f3ede2'; bg.fillRect(lx, ly - 4 * k, rx - lx, 6.2 * k);                // upper teeth
+    bg.fillStyle = '#a44a43'; bg.beginPath(); bg.ellipse(...P(474, 156 + o * 10.5), 8 * k, (1.5 + o * 3.5) * k, 0, 0, Math.PI * 2); bg.fill(); // tongue
+    bg.restore();
+    bg.strokeStyle = 'rgba(110,50,30,.85)'; bg.lineWidth = 1.1 * k; bg.beginPath(); bg.moveTo(lx, ly); bg.quadraticCurveTo(cx, cy, rx, ry); bg.stroke(); // lower lip line
+    bg.restore();
+    // the moustache stays in front of the mouth
+    const X0 = Math.round(445 * k), Y0 = Math.round(138 * k), w = Math.round(58 * k), h = Math.round(17 * k);
+    const now = bg.getImageData(X0, Y0, w, h), cl = cafe.clean.data, W = cafe.W;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((Y0 + y) * W + X0 + x) * 4, r = cl[i], g = cl[i + 1], bl = cl[i + 2], M = Math.max(r, g, bl), m = Math.min(r, g, bl);
+      if (M - m < 30 && M > 70 && M < 225) { const n = (y * w + x) * 4; now.data[n] = r; now.data[n + 1] = g; now.data[n + 2] = bl; }
+    }
+    bg.putImageData(now, X0, Y0);
+  }
+  if (b > 0.02) [[471, 113.2, 6.4, 6.3], [498.5, 116.5, 10.5, 10]].forEach(([ex, ey, erx, ery], i) => {
+    bg.save(); bg.beginPath(); bg.ellipse(ex * k, ey * k, erx * k, ery * k, 0, 0, Math.PI * 2); bg.clip();
+    const top = (ey - ery) * k, lid = top + 2 * ery * k * b;
+    bg.fillStyle = cafe.skin[i]; bg.fillRect((ex - erx) * k, top - k, 2 * erx * k, lid - top + k);
+    bg.restore();
+    bg.strokeStyle = '#3a2112'; bg.lineWidth = 1.3 * k; bg.beginPath();
+    bg.ellipse(ex * k, Math.min(lid, (ey + ery * 0.55) * k) - 0.5 * k, erx * k * 0.95, 1.6 * k * b, 0, 0, Math.PI); bg.stroke();
+  });
+}
+function cafeDraw(full) {
+  if (!cafe.ready) return;
+  const { W, H, F, out, Mon, Aon, Moff, Aoff, Sp, lampC } = cafe, L = cafe.lit, D = out.data;
+  cafeFace();
+  const [x0, y0, w, h] = full ? [0, 0, W, H] : F;
+  const S = cafe.bg.getImageData(x0, y0, w, h).data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = (y0 + y) * W + x0 + x, q = j * 3, s = (y * w + x) * 4, d = j * 4;
+    const lum = (S[s] * 0.3 + S[s + 1] * 0.59 + S[s + 2] * 0.11) / 255;
+    const sp = Sp ? Math.max(0, (lum - 0.5) / 0.5) ** 2 * Sp[j] * L : 0;
+    for (let i = 0; i < 3; i++) {
+      const m = Moff[q + i] + (Mon[q + i] - Moff[q + i]) * L, a = Aoff[q + i] + (Aon[q + i] - Aoff[q + i]) * L;
+      D[d + i] = (S[s + i] / 255 * m + a + sp * lampC[i]) * 255;
+    }
+    D[d + 3] = 255;
+  }
+  cafe.g.putImageData(out, 0, 0, x0, y0, w, h);
+}
+// the greeting: words appear one by one; each syllable opens and closes his mouth; pauses between phrases
+function cafeSpeech() {
+  const words = (CAFE_GREET[cafe.period] + ' ' + CAFE_ASK).split(' ');
+  cafe.bub.innerHTML = words.map((w, i) => `<span>${w}</span>${/!$/.test(w) && i < words.length - 1 ? '<br>' : ' '}`).join('');
+  const spans = [...cafe.bub.querySelectorAll('span')], steps = [];
+  let t = 0;
+  words.forEach((w, i) => {
+    const syl = Math.max(1, (w.match(/[اەێۆوییۊ]/g) || []).length);
+    steps.push({ t, show: i });
+    for (let s = 0; s < syl; s++) { steps.push({ t, open: 0.55 + Math.random() * 0.45, dur: 0.17 }); t += 0.17; }
+    t += /[!،؟]$/.test(w) ? 0.5 : 0.07;
+  });
+  return { spans, steps, t: 0, end: t, i: 0, cur: null };
+}
+function cafeGreet(delay) {
+  if (!cafe.ready) return;
+  cafe.talk = Object.assign(cafeSpeech(), { t: -delay });
+  cafe.bub.classList.remove('show');
+}
+function cafeEnter() {
+  if (!cafe.ready) return;
+  if (dayPeriod() !== cafe.period) cafeMaps();
+  cafe.active = true;
+  if (cafe.hasLamp) { cafe.lit = 0; cafe.litT = 0; } else cafe.lit = 1;
+  cafeDraw(true);
+  if (S.venue === 0) cafeGreet(cafe.hasLamp ? 1.3 : 0.6); else { cafe.talk = null; cafe.bub.classList.remove('show'); }
+}
+function cafeLeave() { cafe.active = false; }
+// lamp switching on: off … click … flicker … on
+const LAMP_SEQ = [[0, 0], [0.55, 0], [0.56, 1], [0.62, 0.15], [0.7, 0.9], [0.76, 0.35], [0.86, 1]];
+function cafeUpdate(dt) {
+  if (!cafe.ready || !cafe.active) return;
+  if (screen !== 'venues') { cafe.active = false; return; }
+  let full = false, face = false;
+  if (cafe.hasLamp && cafe.litT !== undefined && cafe.litT < 1) {
+    const before = cafe.litT; cafe.litT += dt;
+    if (before < 0.55 && cafe.litT >= 0.55 && S.venue === 0) sfx('button', 0.8);
+    let L = 1; for (let i = 1; i < LAMP_SEQ.length; i++) if (cafe.litT < LAMP_SEQ[i][0]) { L = LAMP_SEQ[i - 1][1]; break; }
+    if (L !== cafe.lit) { cafe.lit = L; full = true; }
+  }
+  // blinking
+  cafe.nextBlink -= dt;
+  if (cafe.nextBlink <= 0) { cafe.blinkT = 0; cafe.nextBlink = 2.2 + Math.random() * 3.5 + (Math.random() < 0.2 ? -1.9 : 0); }
+  if (cafe.blinkT !== undefined) {
+    cafe.blinkT += dt; const t = cafe.blinkT;
+    const b = t < 0.07 ? t / 0.07 : t < 0.11 ? 1 : t < 0.22 ? 1 - (t - 0.11) / 0.11 : 0;
+    if (t >= 0.22) cafe.blinkT = undefined;
+    if (b !== cafe.blink) { cafe.blink = b; face = true; }
+  }
+  // talking
+  const T = cafe.talk;
+  if (T) {
+    T.t += dt;
+    if (T.t >= 0 && !cafe.bub.classList.contains('show')) cafe.bub.classList.add('show');
+    while (T.i < T.steps.length && T.steps[T.i].t <= T.t) {
+      const st = T.steps[T.i++];
+      if (st.show !== undefined) T.spans[st.show].classList.add('on'); else T.cur = st;
+    }
+    let o = 0;
+    if (T.cur) { const u = (T.t - T.cur.t) / T.cur.dur; if (u < 1) o = Math.sin(Math.PI * u) * T.cur.open; }
+    if (Math.abs(o - cafe.mouth) > 0.02 || (o === 0 && cafe.mouth !== 0)) { cafe.mouth = o; face = true; }
+    if (T.t > T.end + 0.3) cafe.talk = null;
+  }
+  if (full || face) cafeDraw(full);
+}
+
 // ====================== LOOP ======================
 let last = 0, screen = 'home';
 function frame(t) {
@@ -1495,6 +1686,7 @@ function frame(t) {
     draw();
     setPowerUI(G.phase === 'aim' ? G.power : 0);
   }
+  cafeUpdate(dt);
   requestAnimationFrame(frame);
 }
 
@@ -1653,6 +1845,7 @@ function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === name));
   if (name === 'menu' || name === 'home' || name === 'venues') { renderMenu(); }
   else requestAnimationFrame(resize);
+  if (name === 'venues') cafeEnter(); else cafeLeave();
   if (name !== 'menu' && previewing) { previewing = false; musicStopNow(0.4); }
 }
 
@@ -1875,6 +2068,7 @@ function renderVenues() {
     let sx = null;
     st.addEventListener('pointerdown', e => { sx = e.clientX; });
     st.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) { pickVenue(S.venue + (dx < 0 ? 1 : -1)); swallowClick = true; } });
+    cafeBuild(st.querySelector('.vcard[data-i="0"]'));
   }
   st.querySelectorAll('.vcard').forEach(c => {
     const i = +c.dataset.i, o = i - S.venue, v = VENUES[i];
@@ -1897,6 +2091,7 @@ function pickVenue(i) {
   if (swallowClick) { swallowClick = false; if (i !== S.venue + 1 && i !== S.venue - 1) return; }
   i = clamp(i, 0, VENUES.length - 1); if (i === S.venue) return;
   S.venue = i; save(); renderVenues(); sfx('clack', 0.6);
+  if (cafe.ready) { if (i === 0) cafeGreet(0.45); else { cafe.talk = null; cafe.mouth = 0; cafe.bub.classList.remove('show'); cafeDraw(false); } }
 }
 function renderShop() {
   const item = (it, owned, equipped, preview, kind) => `

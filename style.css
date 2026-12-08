@@ -392,3 +392,16 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 @keyframes rTurnBack { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(90deg); } }
 @media (orientation: portrait) { #rotate { display: flex; } }
 .vcard .vlock[hidden] { display: none; }
+
+/* Osman's café by time of day */
+.vcard { container-type: inline-size; }
+.vcard .cafe-cv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.obub { position: absolute; left: 4%; top: 43%; width: 48%; background: #fffdf5; border: 3px solid #3a2414; border-radius: 16px;
+  padding: 1.6% 2%; font: bold 15px/1.5 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, sans-serif; font-size: 4.3cqw; color: #2a170a;
+  text-align: center; box-shadow: 0 6px 16px #000a; opacity: 0; transform: scale(.85); transform-origin: 100% 30%;
+  transition: opacity .25s, transform .25s; pointer-events: none; z-index: 2; }
+.obub.show { opacity: 1; transform: none; }
+.obub span { opacity: 0; transition: opacity .12s; }
+.obub span.on { opacity: 1; }
+.obub:after { content: ''; position: absolute; right: -18px; top: 26%; border: 11px solid transparent; border-left: 18px solid #3a2414; border-right: 0; }
+.obub:before { content: ''; position: absolute; right: -13px; top: calc(26% + 2px); border: 9px solid transparent; border-left: 15px solid #fffdf5; border-right: 0; z-index: 1; }
