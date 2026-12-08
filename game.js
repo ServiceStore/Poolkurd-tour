@@ -1410,12 +1410,12 @@ const FLAG_INFO = {   // stripe colours, and where the emblem is in the 800-wide
   iraq:  { c: ['#ec1b30', '#ffffff', '#000000'], e: [150, 133, 500, 134], eh: 1 },
   kurd:  { c: ['#ed2024', '#ffffff', '#278e43'], e: [262, 129, 276, 276], eh: 1.55 } };
 // The flag cues are the user's own cue pictures, cut out of their backgrounds.
-const CUE_PIC_INFO = { iraq: { h: 63, cy: 31.72, rb: 28.93 }, syria: { h: 56, cy: 28.11, rb: 25.21 }, kurd: { h: 54, cy: 27.05, rb: 24.71 } };
+const CUE_PIC_INFO = { iraq: { h: 79, cy: 39.14, rb: 37.11, rt: 18.48, fs: 0.483, fe: 0.95 }, syria: { h: 69, cy: 34.72, rb: 31.96, rt: 17.97, fs: 0.41, fe: 0.95 }, kurd: { h: 79, cy: 39.10, rb: 37.05, rt: 18.45, fs: 0.483, fe: 0.95 } };
 const cuePics = {};
 Object.keys(CUE_PIC_INFO).forEach(d => { const im = new Image(); im.onload = () => {
   CUES.forEach(q => { if (q.design === d) ['k', 'c', 'v'].forEach(p => delete thumbs[p + q.id]); });
   delete cardLayer[d]; if (typeof renderShop === 'function' && $('shopCues')) renderShop(); setSideCues(); };
-  im.src = 'cue-' + d + '.webp?v=1'; cuePics[d] = im; });
+  im.src = 'cue-' + d + '.webp?v=2'; cuePics[d] = im; });
 const flagPics = {};
 Object.keys(FLAG_IMG).forEach(d => { const im = new Image(); im.onload = () => {
   CUES.forEach(q => { if (q.design === d) ['k', 'c', 'v'].forEach(p => delete thumbs[p + q.id]); });
@@ -1438,6 +1438,7 @@ function drawCue() {
   ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(G.aim + Math.PI);
   if (!cur().ai) ctx.translate(0, -G.spin.x * R * 0.7);
   drawFancyCue(ctx, cue, x0, L, 3, 8.5);
+  cueShine(ctx, cue, x0, L, 8.5);
   ctx.restore();
 }
 
@@ -3113,6 +3114,18 @@ function setSideCues() {
   if (!G) return;
   cues.forEach(pc => { const st = pc.el.querySelector('.pc-stick'); if (st) st.style.backgroundImage = `url(${cueThumbV(playerCue(G.players[pc.i]))})`; });
 }
+function cueShine(g, cue, x0, L, butt) {
+  const P = cue && cue.design && CUE_PIC_INFO[cue.design], pic = P && cuePics[cue.design];
+  if (!P || !pic || !pic.complete || !pic.naturalWidth) return;
+  const k = butt / P.rb, X = t => x0 + L * t, r = t => (P.rt + (P.rb - P.rt) * t) * k * 0.94;
+  const u = (performance.now() / 2800) % 1, c = P.fs - 0.12 + (P.fe - P.fs + 0.24) * u, w = 0.07;
+  g.save(); g.beginPath(); g.moveTo(X(P.fs), -r(P.fs)); g.lineTo(X(P.fe), -r(P.fe)); g.lineTo(X(P.fe), r(P.fe)); g.lineTo(X(P.fs), r(P.fs)); g.closePath(); g.clip();
+  const gr = g.createLinearGradient(X(c - w), 0, X(c + w), 0);
+  gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(X(c - w), -butt * 2, X(c + w) - X(c - w), butt * 4);
+  g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(X(P.fs), -r(1) * 0.62, X(P.fe) - X(P.fs), r(1) * 0.16);   // still gloss line along the top
+  g.restore();
+}
 const cardLayer = {}, flagCanv = {};
 function flagCardFrame(g, d, t) {   // 300x210 card: waving flag, then the cue on top
   const W = 300, H = 210, im = flagPics[d];
@@ -3138,6 +3151,8 @@ function flagCardFrame(g, d, t) {   // 300x210 card: waving flag, then the cue o
     const p = cuePics[d]; if (p && p.complete && p.naturalWidth) cardLayer[d] = c; else { g.drawImage(c, 0, 0, W, H); return; }
   }
   g.drawImage(cardLayer[d], 0, 0, W, H);
+  g.save(); g.translate(W - 26, 30); g.rotate(Math.PI - Math.atan2(H - 60, W - 52));
+  cueShine(g, CUES.find(q => q.design === d), 0, Math.hypot(W - 40, H - 50), 9); g.restore();
 }
 let flagWaveOn = false;
 function flagWaveLoop(ts) {
