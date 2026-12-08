@@ -1498,7 +1498,7 @@ function cafeBuild(card) {
     const bub = document.createElement('div'); bub.className = 'obub'; bub.dir = 'rtl';
     card.insertBefore(cv, card.children[1]); card.insertBefore(bub, card.children[2]);
     // the face area that changes while he talks/blinks (in 704-wide design units)
-    const F = [430, 92, 100, 80].map(v => Math.round(v * k));
+    const F = [430, 92, 100, 114].map(v => Math.round(v * k));
     Object.assign(cafe, { img, cv, g: cv.getContext('2d'), base, bg, bub, W, H, k, F,
       clean: bg.getImageData(0, 0, W, H), face: bg.getImageData(F[0], F[1], F[2], F[3]), out: cv.getContext('2d').createImageData(W, H), ready: true });
     cafe.skin = [0, 1].map(i => { const p = bg.getImageData(Math.round([485, 500][i] * k), Math.round([111, 106][i] * k), 1, 1).data; return `rgb(${p[0]},${p[1]},${p[2]})`; });
@@ -1557,23 +1557,39 @@ function cafeFace() {
   bg.putImageData(face, F[0], F[1]);
   const P = (x, y) => [x * k, y * k];
   if (o > 0.03) {
-    bg.save();
-    const [lx, ly] = P(460, 153.5), [rx, ry] = P(486.5, 152.5), [cx, cy] = P(473, 154 + o * 26);
-    const mouth = () => { bg.beginPath(); bg.moveTo(lx, ly); bg.quadraticCurveTo(...P(473, 149.5), rx, ry); bg.quadraticCurveTo(cx, cy, lx, ly); bg.closePath(); };
-    mouth(); bg.fillStyle = '#4b1a12'; bg.fill(); bg.save(); mouth(); bg.clip();
-    bg.fillStyle = '#f3ede2'; bg.fillRect(lx, ly - 4 * k, rx - lx, 6.2 * k);                // upper teeth
-    bg.fillStyle = '#a44a43'; bg.beginPath(); bg.ellipse(...P(474, 156 + o * 10.5), 8 * k, (1.5 + o * 3.5) * k, 0, 0, Math.PI * 2); bg.fill(); // tongue
-    bg.restore();
-    bg.strokeStyle = 'rgba(110,50,30,.85)'; bg.lineWidth = 1.1 * k; bg.beginPath(); bg.moveTo(lx, ly); bg.quadraticCurveTo(cx, cy, rx, ry); bg.stroke(); // lower lip line
-    bg.restore();
-    // the moustache stays in front of the mouth
-    const X0 = Math.round(445 * k), Y0 = Math.round(138 * k), w = Math.round(58 * k), h = Math.round(17 * k);
-    const now = bg.getImageData(X0, Y0, w, h), cl = cafe.clean.data, W = cafe.W;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = ((Y0 + y) * W + X0 + x) * 4, r = cl[i], g = cl[i + 1], bl = cl[i + 2], M = Math.max(r, g, bl), m = Math.min(r, g, bl);
-      if (M - m < 30 && M > 70 && M < 225) { const n = (y * w + x) * 4; now.data[n] = r; now.data[n + 1] = g; now.data[n + 2] = bl; }
+    // Real jaw movement: everything under his lower lip (lip, chin) slides down, most in the middle and
+    // fading out towards the cheeks and the bottom of the chin. The gap that opens between his own upper
+    // teeth and his lower lip is the inside of the mouth. Nothing is painted over his face.
+    const X0 = Math.round(448 * k), X1 = Math.round(500 * k), Y0 = Math.round(150 * k), Y1 = Math.round(204 * k);
+    const w = X1 - X0, h = Y1 - Y0, cl = cafe.clean.data, W = cafe.W, D = 8.5 * o;   // D: how far the jaw drops (design px)
+    const img = bg.getImageData(X0, Y0, w, h), P = img.data;
+    const cx = 473, hw = 15.5;
+    const lip = X => 157.6 - 3.6 * ((X - cx) / hw) ** 2;                              // bottom edge of his smile
+    const hx = X => { const u = (X - cx) / hw; return Math.abs(u) >= 1 ? 0 : (1 - u * u) ** 1.25; };
+    const vy = Y => Y < 172 ? 1 : Y > 200 ? 0 : 1 - ((Y - 172) / 28) ** 2 * (3 - 2 * (Y - 172) / 28);
+    const sample = (x, y, c) => {                                                     // bilinear read of the clean picture
+      const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, i = (y0 * W + x0) * 4 + c;
+      return (cl[i] * (1 - fx) + cl[i + 4] * fx) * (1 - fy) + (cl[i + W * 4] * (1 - fx) + cl[i + W * 4 + 4] * fx) * fy;
+    };
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const X = (X0 + px) / k, Y = (Y0 + py) / k, L = lip(X);
+      if (Y < L - 0.5) continue;
+      const hxv = hx(X), gap = D * hxv;                                              // mouth opening at this column
+      const n = (py * w + px) * 4;
+      // where this pixel comes from after the jaw moved down
+      let ys = Y - D * hxv * vy(Y); if (ys < L) ys = L;
+      const inside = Y - L < gap ? (gap - (Y - L)) : 0;                               // >0: inside the mouth
+      for (let c = 0; c < 3; c++) P[n + c] = sample(X0 + px, ys * k, c);
+      if (inside > 0 && gap > 0.25) {
+        const t = (Y - L) / gap;                                                      // 0 under the teeth … 1 at the lower lip
+        let col = [52 + 40 * t, 14 + 12 * t, 12 + 10 * t];                            // dark mouth, a bit lighter lower down
+        const tongue = Math.max(0, 1 - (((X - cx) / (hw * 0.62)) ** 2 + ((t - 1) / 0.55) ** 2));
+        if (tongue > 0 && gap > 2) { const tt = Math.min(1, tongue * 3); col = col.map((v, i) => v + ([168, 78, 72][i] - v) * tt * Math.min(1, (gap - 2) / 3)); }
+        const a = Math.min(1, inside * k, gap * k * 0.8);                             // soft edges
+        for (let c = 0; c < 3; c++) P[n + c] = P[n + c] * (1 - a) + col[c] * a;
+      }
     }
-    bg.putImageData(now, X0, Y0);
+    bg.putImageData(img, X0, Y0);
   }
   if (b > 0.02) [[471, 113.2, 6.4, 6.3], [498.5, 116.5, 10.5, 10]].forEach(([ex, ey, erx, ery], i) => {
     bg.save(); bg.beginPath(); bg.ellipse(ex * k, ey * k, erx * k, ery * k, 0, 0, Math.PI * 2); bg.clip();
