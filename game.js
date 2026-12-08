@@ -584,6 +584,7 @@ function shoot(power) {
   setPowerUI(0); sfx('cue', power);
 }
 
+const SETTLE_PAUSE = 0.5, SWITCH_PAUSE = 1.4;   // seconds
 function endShot() {
   const p = cur(), o = G.players[1 - G.turn], s = G.shot;
   let foul = false, reason = '';
@@ -620,8 +621,10 @@ function endShot() {
   if (foul) msg = `Foul: ${reason}! ${np.name} has ball in hand`;
   else if (assigned) msg = `${p.name} is ${groupName(p.group)}`;
   else if (!keep) msg = `${np.name}'s turn`;
-  if (msg) showToast(msg);
-  G.phase = 'aim'; G.ai = null; G.shot = null;
+  if (msg) showToast(msg, keep ? undefined : 2600);
+  // when the turn passes to the other player, wait a moment so everyone sees the change
+  G.ai = null; G.shot = null;
+  if (keep) G.phase = 'aim'; else { G.phase = 'switch'; G.waitT = SWITCH_PAUSE; }
   updateHUD();
 }
 
@@ -1323,7 +1326,11 @@ function frame(t) {
     if (G.phase === 'moving') {
       const n = 12;
       for (let i = 0; i < n; i++) physicsStep(dt / n);
-      if (G.balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) endShot();
+      // short pause once everything has stopped, before the result is decided
+      if (G.balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) { G.phase = 'settle'; G.waitT = SETTLE_PAUSE; }
+    } else if (G.phase === 'settle' || G.phase === 'switch') {
+      G.waitT -= dt;
+      if (G.waitT <= 0) { if (G.phase === 'settle') endShot(); else G.phase = 'aim'; }
     } else if (G.phase === 'aim' && !G.over && cur().ai) aiUpdate(dt);
     draw();
     setPowerUI(G.phase === 'aim' ? G.power : 0);
