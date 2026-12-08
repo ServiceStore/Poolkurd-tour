@@ -3323,14 +3323,24 @@ requestAnimationFrame(frame);
   if (!sp) return;
   const tips = ['Racking the balls…', 'Chalking the cue…', 'Polishing the table…', 'Ready!'];
   const DUR = 3200, t0 = performance.now();
-  let done = false;
+  let done = false, holding = false, holdT = null;
   const close = () => { if (done) return; done = true; sp.classList.add('hide'); setTimeout(() => sp.remove(), 700); };
+  // admin: "Tour" on this loading screen works too. While your finger is on it the loading screen waits;
+  // after 3 seconds the code keypad opens.
+  const tour = sp.querySelector('.l3');
+  if (tour && !ADMIN_ON) {
+    tour.addEventListener('pointerdown', e => { e.stopPropagation(); holding = true; clearTimeout(holdT);
+      holdT = setTimeout(() => { holdT = null; holding = false; close(); adminAsk(); }, 3000); });
+    const up = () => { holding = false; clearTimeout(holdT); holdT = null; };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => tour.addEventListener(ev, up));
+    tour.addEventListener('contextmenu', e => e.preventDefault());
+  }
   const tick = () => {
     if (done) return;
     const k = Math.min(1, (performance.now() - t0) / DUR);
     fill.style.width = (k * 100) + '%';
     txt.textContent = tips[Math.min(tips.length - 1, Math.floor(k * tips.length))];
-    if (k < 1) requestAnimationFrame(tick); else setTimeout(close, 350);
+    if (k < 1 || holding) requestAnimationFrame(tick); else setTimeout(close, 350);
   };
   requestAnimationFrame(tick);
   sp.addEventListener('click', () => { if ((performance.now() - t0) > 800) close(); });   // tap to skip

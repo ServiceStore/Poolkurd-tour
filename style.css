@@ -605,3 +605,4 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .adm-keys { display: grid; grid-template-columns: repeat(3, 62px); gap: 6px; justify-content: center; }
 .adm-keys button { height: 40px; border-radius: 12px; border: 1px solid #c8a060; background: #fff3dd; color: #3a2210; font-size: 19px; font-weight: bold; }
 .adm-keys button:active { transform: translateY(1px); }
+#splash .l3 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
