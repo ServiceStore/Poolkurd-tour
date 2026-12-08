@@ -3255,6 +3255,19 @@ document.querySelectorAll('.top-chips .tchip:first-child, .statbar .stat.level')
   ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, stop));
   el.addEventListener('contextmenu', e => e.preventDefault());
 });
+// ...or in My Profile, press and hold the 🔥 Best streak box for 5 seconds. Uses touch and mouse events
+// directly (not pointer events), and a small slide of the finger does not cancel it.
+{
+  const grid = $('statsGrid'); let t = null, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(t); t = null; };
+  const start = (x, y, e) => { if (ADMIN_ON || !e.target.closest('[data-ic="🔥"]')) return; stop(); sx = x; sy = y; t = setTimeout(() => { t = null; adminAsk(); }, 5000); };
+  grid.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY, e), { passive: true });
+  grid.addEventListener('touchmove', e => { if (t && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 40) stop(); }, { passive: true });
+  grid.addEventListener('touchend', stop);
+  grid.addEventListener('mousedown', e => start(e.clientX, e.clientY, e));
+  grid.addEventListener('mouseup', stop);
+  grid.addEventListener('contextmenu', e => { if (e.target.closest('[data-ic="🔥"]')) e.preventDefault(); });
+}
 if (ADMIN_ON) {
   $('adminCard').hidden = false; document.querySelectorAll('.admin-chip').forEach(e => { e.hidden = false; });
   const tp = $('admTime');
