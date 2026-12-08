@@ -405,8 +405,9 @@ function renderSongs() {
   box.classList.toggle('off', !S.music);
   box.innerHTML = opts.map(s => {
     const playing = M.playing && M.song && M.song.id === s.id;
-    return `<div class="song${s.id === sel ? ' sel' : ''}" data-song="${s.id}">
-      <span class="radio"></span><span class="st"><b>${s.title}</b><small>${s.artist}</small></span>
+    return `<div class="song${s.id === sel ? ' sel' : ''}${playing ? ' playing' : ''}" data-song="${s.id}">
+      <span class="radio"></span><span class="vinyl"></span><span class="st"><b>${s.title} <span class="sel-tag">SELECTED</span></b><small>${s.artist}</small></span>
+      <span class="eqbars"><i></i><i></i><i></i></span>
       ${s.id === 'all' ? '' : `<button class="play${playing ? ' on' : ''}" data-play="${s.id}" aria-label="Listen">${playing ? '❚❚' : '▶'}</button>`}
     </div>`;
   }).join('');
@@ -2437,13 +2438,16 @@ function pickVenue(i) {
   S.venue = i; save(); renderVenues(); sfx('clack', 0.6);
   cafePicked(i);
 }
+const TIERS = ['Basic', 'Common', 'Rare', 'Epic', 'Legend'];       // how rare a shop item is, from its price
+const tierOf = p => (p <= 0 ? 0 : p < 1000 ? 1 : p < 2000 ? 2 : p < 3000 ? 3 : 4);
 function renderShop() {
   const item = (it, owned, equipped, preview, kind) => `
-    <div class="item${equipped ? ' equipped' : ''}">
-      ${preview}<div>${it.name}</div>
-      ${equipped ? '<button class="btn small gray" disabled>Equipped</button>'
+    <div class="item t${tierOf(it.price)}${equipped ? ' equipped' : ''}">
+      <span class="tier">${TIERS[tierOf(it.price)]}</span>${equipped ? '<span class="eq">✓</span>' : ''}
+      ${preview}<div class="nm">${it.name}</div>
+      ${equipped ? '<button class="btn small owned" disabled>Equipped</button>'
         : owned ? `<button class="btn small green" data-equip="${kind}:${it.id}">Equip</button>`
-        : `<button class="btn small blue" data-buy="${kind}:${it.id}" ${S.coins < it.price ? 'disabled' : ''}>¢${fmt(it.price)}</button>`}
+        : `<button class="btn small buy" data-buy="${kind}:${it.id}" ${S.coins < it.price ? 'disabled' : ''}><span class="coin2"></span>${fmt(it.price)}</button>`}
     </div>`;
   $('shopCues').innerHTML = CUES.map(c => item(c, S.cues.includes(c.id), S.cue === c.id,
     `<img class="cue-prev" alt="" src="${cueThumb(c)}">`, 'cue')).join('');
@@ -2527,10 +2531,11 @@ function renderProfile() {
   setAvatar($('profileAvatar'), { name: S.name, photo: S.photo, color: '#2f6fd8' });
   $('photoRemove').style.display = S.photo ? '' : 'none';
   const games = S.wins + S.losses;
-  const stats = [['Level', S.level], ['Coins', '¢' + fmt(S.coins)], ['Wins', S.wins], ['Losses', S.losses],
-    ['Win rate', games ? Math.round(S.wins / games * 100) + '%' : '—'], ['Best streak', S.bestStreak],
-    ['Current streak', S.streak], ['Total won', '¢' + fmt(S.earned)]];
-  $('statsGrid').innerHTML = stats.map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join('');
+  $('profileLvl').textContent = S.level;
+  const stats = [['⭐', 'Level', S.level], ['🪙', 'Coins', fmt(S.coins)], ['🏆', 'Wins', S.wins, 'good'], ['💔', 'Losses', S.losses, 'bad'],
+    ['🎯', 'Win rate', games ? Math.round(S.wins / games * 100) + '%' : '—'], ['🔥', 'Best streak', S.bestStreak],
+    ['⚡', 'Current streak', S.streak], ['💰', 'Total won', fmt(S.earned)]];
+  $('statsGrid').innerHTML = stats.map(([ic, k, v, c]) => `<div data-ic="${ic}"${c ? ` class="${c}"` : ''}>${k}<b>${v}</b></div>`).join('');
 }
 function renderMenu() {
   if (S.coins < VENUES[0].fee) {
