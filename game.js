@@ -153,11 +153,50 @@ function osc(t, type, f1, f2, dur, vol, attack = 0.002) {
   o.connect(g).connect(sfxOut); o.start(t); o.stop(t + dur + 0.05);
 }
 function tone(type, f1, f2, dur, vol, delay = 0) { const a = sfxBus(); if (a) osc(a.currentTime + delay, type, f1, f2, dur, vol); }
+// ----- real recorded pool sounds (in the sounds/ folder) -----
+const SND = { cue: ['cue1', 'cue2', 'cue3'], ball: ['ball1', 'ball2', 'ball3'], brk: ['break'], cushion: ['cushion1', 'cushion2'],
+  pocket: ['pocket'], storage: ['storage'], button: ['button'] };
+const sndRaw = {}, sndBuf = {};
+Object.values(SND).flat().forEach(n => fetch('sounds/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sndRaw[n] = b; decodeSounds(); } }).catch(() => {}));
+function decodeSounds() {
+  if (!actx) return;
+  for (const n in sndRaw) {
+    const b = sndRaw[n]; delete sndRaw[n];
+    actx.decodeAudioData(b, buf => { sndBuf[n] = buf; }, () => {});
+  }
+}
+// plays one of the recordings for this sound; returns false if none is ready yet
+function playRec(key, vol, rate = 1, delay = 0) {
+  const a = sfxBus(); if (!a) return false; decodeSounds();
+  const ready = SND[key].filter(n => sndBuf[n]); if (!ready.length) return false;
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = sndBuf[ready[Math.floor(Math.random() * ready.length)]];
+  src.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+  g.gain.value = vol; src.connect(g).connect(sfxOut); src.start(a.currentTime + delay);
+  return true;
+}
+let breakUntil = 0;
 function sfx(kind, v = 1) {
   if (S.muted) return;
   const a = sfxBus(); if (!a) return;
   v = clamp(v, 0.05, 1);
   const t = a.currentTime + 0.005;
+  if (kind === 'click') {                       // ball hits ball
+    const now = performance.now();
+    if (G && G.breakPending) {                  // first contact of the match: the full break sound
+      G.breakPending = false;
+      if (v > 0.35 && playRec('brk', 0.5 + 0.5 * v)) { breakUntil = now + 450; lastClick = now; return; }
+    }
+    if (now < breakUntil) return;               // the break recording already has the scatter
+    if (now - lastClick < 25) return;
+    if (playRec('ball', 0.15 + 0.85 * v)) { lastClick = now; return; }
+  }
+  const rec = { cue: () => playRec('cue', 0.45 + 0.55 * v), cushion: () => playRec('cushion', 0.15 + 0.75 * v),
+    pocket: () => playRec('pocket', 0.4 + 0.6 * v), storage: () => playRec('storage', 0.55 * v, 1, 0.25),
+    clack: () => playRec('ball', 0.3 * v, 1.08), rattle: () => playRec('cushion', 0.35 * v, 1.2),
+    button: () => playRec('button', 0.32, 1.3) }[kind];
+  if (rec && rec()) return;
+  if (kind === 'button' || kind === 'storage') return;
   if (kind === 'click') {                       // ball hits ball: sharp resin "clack"
     const now = performance.now(); if (now - lastClick < 25) return; lastClick = now;
     noise(t, 0.045, 'bandpass', 3200 + Math.random() * 600, 1.4, 0.9 * v);
@@ -364,7 +403,7 @@ function newGame(mode, vi) {
          { name: 'Player 2', group: null, ai: false, cue: CUES[0].id, photo: null, color: '#c0392b', level: '' }],
     turn: Math.random() < 0.5 ? 0 : 1,
     ballInHand: true, breakShot: true, phase: 'aim', aim: 0, power: 0,
-    shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0, falling: [],
+    shot: null, over: false, ai: null, drag: null, spin: { x: 0, y: 0 }, potCount: 0, falling: [], breakPending: true,
   };
   racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
@@ -1013,11 +1052,11 @@ function updateRacks() {
     for (const n of [...m.keys()]) if (!list.some(b => b.n === n)) m.delete(n);
     list.forEach((b, j) => {
       let st = m.get(b.n);
-      if (!st) { st = { s: -70, v: 140 }; m.set(b.n, st); }          // starts hidden inside the corner, then rolls out
+      if (!st) { st = { s: -70, v: 140 }; m.set(b.n, st); if (rackT) sfx('storage', 1); }          // starts hidden inside the corner, then rolls out
       const target = RK.len - j * (2 * R + 0.6);
       if (st.s < target) {
         st.v += 650 * dt; st.s += st.v * dt;
-        if (st.s >= target) { st.s = target; if (st.v > 120) sfx('clack', 0.5); st.v = 0; }
+        if (st.s >= target) { st.s = target; if (st.v > 120) sfx('clack', j === 0 ? 0.8 : 1); st.v = 0; }
       } else st.s = target;
     });
   });
@@ -1761,7 +1800,8 @@ function renderSettings() {
   $('setMusic').classList.toggle('on', !!S.music);
   renderSongs();
 }
-$('setSound').onclick = () => { S.muted = !S.muted; save(); renderSettings(); sfx('click'); };
+$('setSound').onclick = () => { S.muted = !S.muted; save(); renderSettings(); };
+document.addEventListener('pointerdown', e => { const b = e.target.closest('button, .vbtn, .vcard, .tile, .pill, [data-buy], [data-equip]'); if (b && !b.disabled) sfx('button'); }, true);
 $('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); renderHomeMusic(); };
 $('songList').addEventListener('click', e => {
   const play = e.target.closest('[data-play]'); if (play) { audio(); return previewSong(play.dataset.play); }
