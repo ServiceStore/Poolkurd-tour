@@ -1502,6 +1502,7 @@ function cafeBuild(card) {
     Object.assign(cafe, { img, cv, g: cv.getContext('2d'), base, bg, bub, W, H, k, F,
       clean: bg.getImageData(0, 0, W, H), face: bg.getImageData(F[0], F[1], F[2], F[3]), out: cv.getContext('2d').createImageData(W, H), ready: true });
     cafe.skin = [0, 1].map(i => { const p = bg.getImageData(Math.round([485, 500][i] * k), Math.round([111, 106][i] * k), 1, 1).data; return `rgb(${p[0]},${p[1]},${p[2]})`; });
+    cafeFlagPrep();
     cafeMaps(); cafe.dirty = true; cafeDraw(true);
     if (screen === 'venues') cafeEnter();
   };
@@ -1600,11 +1601,52 @@ function cafeFace() {
     bg.ellipse(ex * k, Math.min(lid, (ey + ery * 0.55) * k) - 0.5 * k, erx * k * 0.95, 1.6 * k * b, 0, 0, Math.PI); bg.stroke();
   });
 }
+// The Kurdish flag on the wall moves in a light wind from outside. It is held at the top, so the lower part
+// moves most; soft folds of light and shade run across it; gusts come and go. Osman's head stays in front.
+function cafeFlagPrep() {
+  const { k, W, H } = cafe;
+  const R = [500, 16, 204, 160].map(v => Math.round(v * k)); R[2] = Math.min(R[2], W - R[0]);
+  const m = document.createElement('canvas'); m.width = R[2]; m.height = R[3];
+  const g = m.getContext('2d'); g.translate(-R[0], -R[1]); g.scale(k, k);
+  g.filter = 'blur(1px)';
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(507, 33); g.lineTo(692, 23); g.lineTo(694, 168); g.lineTo(505, 170); g.closePath(); g.fill();
+  // Osman's head and headscarf in front of the flag
+  g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(2px)';
+  g.beginPath(); g.moveTo(470, 80); g.lineTo(498, 62); g.lineTo(523, 55); g.lineTo(546, 60); g.lineTo(566, 70); g.lineTo(582, 82);
+  g.lineTo(591, 100); g.lineTo(594, 122); g.lineTo(591, 150); g.lineTo(586, 178); g.lineTo(584, 210); g.lineTo(470, 210); g.closePath(); g.fill();
+  const a = g.getImageData(0, 0, R[2], R[3]).data, wt = new Float32Array(R[2] * R[3]);
+  for (let y = 0; y < R[3]; y++) for (let x = 0; x < R[2]; x++) {
+    const X = (R[0] + x) / k, Y = (R[1] + y) / k, top = 33 - (X - 507) * 10 / 185;
+    const hang = clamp((Y - top) / 110, 0, 1) ** 0.85;                // pinned at the top, freer lower down
+    wt[y * R[2] + x] = a[(y * R[2] + x) * 4 + 3] / 255 * hang;
+  }
+  Object.assign(cafe, { FL: R, flagW: wt, windT: 0 });
+}
+function cafeFlag() {
+  const { FL: R, flagW: wt, bg, k, W } = cafe, cl = cafe.clean.data, t = cafe.windT;
+  if (!R) return;
+  const gust = 0.55 + 0.3 * Math.sin(t * 0.7) * Math.sin(t * 0.31 + 1) + 0.15 * Math.sin(t * 1.9);
+  const img = bg.getImageData(R[0], R[1], R[2], R[3]), P = img.data;
+  for (let y = 0; y < R[3]; y++) for (let x = 0; x < R[2]; x++) {
+    const w = wt[y * R[2] + x]; if (w < 0.01) continue;
+    const X = (R[0] + x) / k, Y = (R[1] + y) / k, ph = 0.085 * X + 0.03 * Y - 3.1 * t;
+    const amp = 2.4 * gust * w, dy = amp * Math.sin(ph), dx = amp * 0.45 * Math.cos(ph * 0.8 + 0.6);
+    let sx = R[0] + x - dx * k, sy = R[1] + y - dy * k; sx = clamp(sx, 0, W - 2); sy = clamp(sy, 0, cafe.H - 2);
+    const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0, i0 = (y0 * W + x0) * 4, n = (y * R[2] + x) * 4;
+    const shade = 1 + 0.16 * gust * w * Math.cos(ph);                  // the folds catch the light
+    for (let c = 0; c < 3; c++) {
+      const v = (cl[i0 + c] * (1 - fx) + cl[i0 + 4 + c] * fx) * (1 - fy) + (cl[i0 + W * 4 + c] * (1 - fx) + cl[i0 + W * 4 + 4 + c] * fx) * fy;
+      P[n + c] = v * shade;
+    }
+  }
+  bg.putImageData(img, R[0], R[1]);
+}
 function cafeDraw(full) {
   if (!cafe.ready) return;
   const { W, H, F, out, Mon, Aon, Moff, Aoff, Sp, lampC } = cafe, L = cafe.lit, D = out.data;
-  cafeFace();
-  const [x0, y0, w, h] = full ? [0, 0, W, H] : F;
+  cafeFace(); cafeFlag();
+  const R = cafe.FL || F, ux = Math.min(F[0], R[0]), uy = Math.min(F[1], R[1]);
+  const [x0, y0, w, h] = full ? [0, 0, W, H] : [ux, uy, Math.max(F[0] + F[2], R[0] + R[2]) - ux, Math.max(F[1] + F[3], R[1] + R[3]) - uy];
   const S = cafe.bg.getImageData(x0, y0, w, h).data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const j = (y0 + y) * W + x0 + x, q = j * 3, s = (y * w + x) * 4, d = j * 4;
@@ -1681,6 +1723,7 @@ function cafeUpdate(dt) {
     if (Math.abs(o - cafe.mouth) > 0.02 || (o === 0 && cafe.mouth !== 0)) { cafe.mouth = o; face = true; }
     if (T.t > T.end + 0.3) cafe.talk = null;
   }
+  if (S.venue === 0) { cafe.windT += dt; cafe.windAcc = (cafe.windAcc || 0) + dt; if (cafe.windAcc >= 1 / 30) { cafe.windAcc = 0; face = true; } }
   if (full || face) cafeDraw(full);
 }
 
