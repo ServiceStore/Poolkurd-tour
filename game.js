@@ -1847,7 +1847,7 @@ const SCENE_CFG = [
     light: { lamp: [135, 215], ball: [730, 980, 33], side: [807, 380],
       pools: [[135, 215, 280, 0.95], [560, 880, 500, 0.95], [410, 380, 210, 0.6]], warm: [[135, 215, 165, 0.45], [560, 860, 430, 0.10]] },
     people: [{ face: [300, 262, 232, 228], eyes: [[387, 347, 15, 16], [447, 350, 15, 16]], skin: [[417, 333], [417, 333]], lid: [3, 5],
-      mouth: { cx: 406, hw: 34, lip: 413, curve: 10, drop: 14, box: [368, 398, 446, 482], chin: [440, 478], teeth: true },
+      mouth: { cx: 411, hw: 27, lip: 415, curve: 3.5, drop: 8, box: [382, 403, 442, 466], chin: [429, 462], teeth: false },
       bubble: 'left:1%;top:23%;width:25%;font-size:3.3cqw;padding:1% 1.4%' }],
     lines: [{ who: 0, greet: true }],
     window: { rect: [712, 232, 192, 290], mtn: true } },
