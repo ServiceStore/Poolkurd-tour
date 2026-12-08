@@ -65,6 +65,14 @@ const CUES = [
   { id: 'neon',  name: 'Neon Viper',   price: 2500, shaft: '#eedcbc', butt: '#13b34a', point: '#101010', wrap: '#101010', ring: '#7dffa6' },
   { id: 'gold',  name: 'Golden Era',   price: 5000, shaft: '#f5e2bb', butt: '#c79100', point: '#1a1208', wrap: '#2a1d08', ring: '#fff0a8', flag: true },
 ];
+// What each cue is good at, in bars from 1 to 5 (2 = normal):
+// power: how hard the hardest shot hits, aim: how long the helper lines are, spin: how strong spin is.
+const CUE_STATS = { oak: [2, 2, 2], ebony: [3, 2, 2], ruby: [4, 2, 3], ocean: [3, 4, 3], neon: [3, 3, 5], gold: [5, 5, 4] };
+const CUE_THEME = { oak: 'cafe', ebony: 'storm', ruby: 'fire', ocean: 'ocean', neon: 'neon', gold: 'sun' };
+const cueStats = q => CUE_STATS[q && q.id] || [2, 2, 2];
+const cuePow = q => 1 + (cueStats(q)[0] - 2) * 0.05;     // 0.95 .. 1.15 of the normal hardest shot
+const cueAim = q => 1 + (cueStats(q)[1] - 2) * 0.3;      // 0.7 .. 1.9 times longer helper lines
+const cueSpin = q => 1 + (cueStats(q)[2] - 2) * 0.15;    // 0.85 .. 1.45 times stronger spin
 // Table woods (rails). Prices are first guesses and can be changed any time.
 const WOODS = [
   { id: 'oak',    name: 'Honey Oak',    price: 0,    base: ['#cf8248', '#c2733c'], dark: [105, 45, 14], light: [245, 180, 120], knots: 4 },
@@ -583,9 +591,9 @@ function shoot(power) {
   power = clamp(power, 0.02, 1);
   const p = cur(), c = cueBall();
   G.shot = { firstHit: null, potted: [], scratch: false, open: !p.group, cleared: !!p.group && remaining(p.group) === 0 };
-  const sp = power * MAX_SPEED;
+  const sp = power * MAX_SPEED * cuePow(playerCue(cur()));
   c.vx = Math.cos(G.aim) * sp; c.vy = Math.sin(G.aim) * sp;
-  c.spinY = G.spin.y; c.spinX = G.spin.x;
+  const sk = cueSpin(playerCue(cur())); c.spinY = G.spin.y * sk; c.spinX = G.spin.x * sk;
   G.spin = { x: 0, y: 0 }; updateSpinUI();
   G.phase = 'moving'; G.ballInHand = false; G.power = 0; G.drag = null;
   setPowerUI(0); sfx('cue', power);
@@ -1177,7 +1185,8 @@ function guide() {
 
 function drawGuide() {
   const c = cueBall(), g = guide(), p = cur();
-  const spin = cur().ai ? { x: 0, y: 0 } : G.spin;
+  const sk = cueSpin(playerCue(p)), AL = cueAim(playerCue(p));
+  const spin = cur().ai ? { x: 0, y: 0 } : { x: G.spin.x * sk, y: G.spin.y * sk };
   let illegal = false;
   if (g.hit && !G.breakShot) {
     const n = g.hit.n;
@@ -1209,12 +1218,12 @@ function drawGuide() {
     const dot = g.dx * nx + g.dy * ny;
     // object ball direction
     ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(g.hit.x, g.hit.y); ctx.lineTo(g.hit.x + nx * 130 * dot, g.hit.y + ny * 130 * dot); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(g.hit.x, g.hit.y); ctx.lineTo(g.hit.x + nx * 130 * AL * dot, g.hit.y + ny * 130 * AL * dot); ctx.stroke();
     // cue ball after contact: tangent line + follow/draw from spin
     const k = (1 + BALL_E) / 2;
     let vx = g.dx - nx * dot * k + g.dx * spin.y * SPIN_FOLLOW, vy = g.dy - ny * dot * k + g.dy * spin.y * SPIN_FOLLOW;
     const m = Math.hypot(vx, vy);
-    if (m > 0.04) arrow(g.x, g.y, vx / m, vy / m, 40 + 110 * Math.min(1, m), '#ff3b3b', 3.2);
+    if (m > 0.04) arrow(g.x, g.y, vx / m, vy / m, (40 + 110 * Math.min(1, m)) * AL, '#ff3b3b', 3.2);
   } else {
     // bounce off the cushion (side spin bends it)
     let nx = 0, ny = 0;
@@ -1228,7 +1237,7 @@ function drawGuide() {
       rx += tx * side * spin.x * -vn * SPIN_SIDE; ry += ty * side * spin.x * -vn * SPIN_SIDE;
     }
     const m = Math.hypot(rx, ry);
-    if (m > 0.04) arrow(g.x, g.y, rx / m, ry / m, 90, '#ff3b3b', 3.2);
+    if (m > 0.04) arrow(g.x, g.y, rx / m, ry / m, 90 * AL, '#ff3b3b', 3.2);
   }
 }
 
@@ -2450,7 +2459,8 @@ function renderShop() {
         : `<button class="btn small buy" data-buy="${kind}:${it.id}" ${S.coins < it.price ? 'disabled' : ''}><span class="coin2"></span>${fmt(it.price)}</button>`}
     </div>`;
   $('shopCues').innerHTML = CUES.map(c => item(c, S.cues.includes(c.id), S.cue === c.id,
-    `<img class="cue-prev" alt="" src="${cueThumb(c)}">`, 'cue')).join('');
+    `<div class="cue-card"><img alt="" src="${cueCard(c)}"><div class="cstats">${['power', 'aim', 'spin'].map((k, j) =>
+      `<span title="${k}"><i class="ci ${k}"></i>${'<b></b>'.repeat(cueStats(c)[j])}${'<u></u>'.repeat(5 - cueStats(c)[j])}</span>`).join('')}</div></div>`, 'cue')).join('');
   if ($('shopCloths')) $('shopCloths').innerHTML = CLOTHS.map(c => item(c, S.cloths.includes(c.id), S.cloth === c.id,
     `<div class="cloth-prev" style="background:${c.c}"></div>`, 'cloth')).join('');
   $('shopWoods').innerHTML = WOODS.map(w => item(w, S.woods.includes(w.id), S.wood === w.id,
@@ -2469,6 +2479,52 @@ function cueThumbV(q) {   // upright cue picture for the power sliders at the si
 function setSideCues() {
   if (!G) return;
   cues.forEach(pc => { const st = pc.el.querySelector('.pc-stick'); if (st) st.style.backgroundImage = `url(${cueThumbV(playerCue(G.players[pc.i]))})`; });
+}
+function cueCard(q) {
+  if (thumbs['k' + q.id]) return thumbs['k' + q.id];
+  const W = 300, H = 210, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const th = CUE_THEME[q.id] || 'cafe', rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const lin = (cols) => { const gr = g.createLinearGradient(0, 0, 0, H); cols.forEach((c, i) => gr.addColorStop(i / (cols.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
+  const glow = (x, y, r, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
+  if (th === 'cafe') {                       // warm café wall of wooden planks under a lamp
+    lin(['#6b3f1f', '#3a210f']);
+    for (let x = 0; x < W; x += 30) { g.fillStyle = `rgba(0,0,0,${0.12 + rnd() * 0.12})`; g.fillRect(x, 0, 2, H); g.fillStyle = 'rgba(255,200,140,.05)'; g.fillRect(x + 3, 0, 8, H); }
+    glow(60, 20, 170, 'rgba(255,190,90,.55)');
+  } else if (th === 'storm') {               // night sky with silver lightning
+    lin(['#1c2333', '#07090f']);
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * .8})`; g.fillRect(rnd() * W, rnd() * H, 1.5, 1.5); }
+    g.strokeStyle = 'rgba(210,225,255,.85)'; g.lineWidth = 2; g.shadowColor = '#bcd0ff'; g.shadowBlur = 12;
+    [[40, 0], [230, 0]].forEach(([x, y]) => { g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 7; k++) { x += (rnd() - 0.5) * 40; y += 24; g.lineTo(x, y); } g.stroke(); });
+    g.shadowBlur = 0; glow(W / 2, H / 2, 160, 'rgba(120,150,255,.18)');
+  } else if (th === 'fire') {                // red heat with flying embers
+    lin(['#a3121c', '#3d0508']);
+    glow(W * 0.3, H, 200, 'rgba(255,140,40,.55)');
+    for (let i = 0; i < 18; i++) { const x = rnd() * W, y = rnd() * H, l = 20 + rnd() * 40; const gr = g.createLinearGradient(x, y, x + l, y - l * 0.5);
+      gr.addColorStop(0, 'rgba(255,200,80,0)'); gr.addColorStop(1, 'rgba(255,220,120,.8)'); g.strokeStyle = gr; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y - l * 0.5); g.stroke(); }
+    for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(255,${180 + rnd() * 70 | 0},80,${rnd()})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, rnd() * 2.2, 0, 7); g.fill(); }
+  } else if (th === 'ocean') {               // deep water: light rays and bubbles
+    lin(['#0f6fa8', '#06233f']);
+    for (let i = 0; i < 5; i++) { const x = 30 + i * 60 + rnd() * 20; g.fillStyle = 'rgba(190,235,255,.08)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 24, 0); g.lineTo(x - 30, H); g.lineTo(x - 70, H); g.fill(); }
+    for (let i = 0; i < 22; i++) { const r = 1.5 + rnd() * 5; g.strokeStyle = 'rgba(210,245,255,.6)'; g.lineWidth = 1; g.beginPath(); g.arc(rnd() * W, rnd() * H, r, 0, 7); g.stroke(); }
+  } else if (th === 'neon') {                // dark arcade floor with a glowing green grid
+    lin(['#06140c', '#000']);
+    g.strokeStyle = 'rgba(40,255,120,.45)'; g.lineWidth = 1.2; g.shadowColor = '#2dff7a'; g.shadowBlur = 8;
+    for (let i = -10; i <= 10; i++) { g.beginPath(); g.moveTo(W / 2 + i * 14, H * 0.45); g.lineTo(W / 2 + i * 60, H); g.stroke(); }
+    for (let k = 0; k < 7; k++) { const y = H * 0.45 + Math.pow(k / 6, 1.8) * H * 0.55; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.shadowBlur = 0; glow(W / 2, H * 0.45, 150, 'rgba(60,255,140,.25)');
+  } else {                                   // golden Kurdish sun over the Zagros mountains
+    lin(['#f7c948', '#a8670d']);
+    g.save(); g.translate(W * 0.68, H * 0.42); g.fillStyle = 'rgba(255,250,210,.35)';
+    for (let i = 0; i < 21; i++) { g.rotate(Math.PI * 2 / 21); g.beginPath(); g.moveTo(-9, 0); g.lineTo(0, -170); g.lineTo(9, 0); g.fill(); }
+    g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fill(); g.restore();
+    g.fillStyle = 'rgba(110,60,5,.75)'; g.beginPath(); g.moveTo(0, H);
+    [[0, 160], [50, 120], [90, 150], [140, 100], [190, 145], [240, 115], [300, 150], [300, H]].forEach(([x, y]) => g.lineTo(x, y)); g.fill();
+  }
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W - 34, 30); g.rotate(Math.PI - Math.atan2(H - 50, W - 60));   // the cue across the card, tip at the top right
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 10; g.shadowOffsetY = 6;
+  drawFancyCue(g, q, 0, Math.hypot(W - 30, H - 20), 3.2, 8.5, false); g.restore();
+  return (thumbs['k' + q.id] = c.toDataURL());
 }
 function cueThumb(q) {
   if (thumbs['c' + q.id]) return thumbs['c' + q.id];
