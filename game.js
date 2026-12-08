@@ -1,5 +1,5 @@
 'use strict';
-/* Poolkurd Tour — an original 8-ball pool tour game. */
+/* Kurdish Pool Tour — an original 8-ball pool tour game. */
 (() => {
 // ====================== CONFIG ======================
 const TW = 1000, TH = 500;           // playfield (cushion nose to cushion nose)
@@ -45,7 +45,7 @@ const groupName = g => g === 'solids' ? 'REDS' : g === 'stripes' ? 'YELLOWS' : '
 const groupOf = n => n === 8 ? 'eight' : n < 8 ? 'solids' : 'stripes';
 
 const VENUES = [
-  { name: 'Dusty Garage',    tag: 'Rookie table',        fee: 10,   prize: 20,   level: 1,  err: 0.05,  icon: '🔧', bg: ['#6b4a2a', '#2b1b0e'] },
+  { name: 'چایخانەی عوسمان', art: 'venue-osman.jpg', tag: 'Rookie table',        fee: 10,   prize: 20,   level: 1,  err: 0.05,  icon: '🔧', bg: ['#6b4a2a', '#2b1b0e'] },
   { name: 'Harbor Tavern',   tag: 'Salty regulars',      fee: 50,   prize: 100,  level: 2,  err: 0.035, icon: '⚓', bg: ['#2d5a7a', '#0f2233'] },
   { name: 'Copper Lounge',   tag: 'Smooth jazz, sharp shots', fee: 150, prize: 300, level: 4, err: 0.024, icon: '🎷', bg: ['#8a5a2b', '#3a1f0c'] },
   { name: 'Neon Alley',      tag: 'Late-night hustlers', fee: 400,  prize: 800,  level: 6,  err: 0.016, icon: '🌃', bg: ['#6a2a8a', '#160a26'] },
@@ -63,6 +63,29 @@ const CUES = [
   { id: 'neon',   name: 'Neon Viper',   price: 2500, c: ['#e0ffe0', '#13b34a'] },
   { id: 'gold',   name: 'Golden Era',   price: 5000, c: ['#fff3c4', '#c79100'] },
 ];
+// Table woods (rails). Prices are first guesses and can be changed any time.
+const WOODS = [
+  { id: 'oak',    name: 'Honey Oak',    price: 0,    base: ['#cf8248', '#c2733c'], dark: [105, 45, 14], light: [245, 180, 120], knots: 4 },
+  { id: 'maple',  name: 'Light Maple',  price: 420,  base: ['#e8c48e', '#dbb077'], dark: [150, 100, 50], light: [255, 238, 205], knots: 2 },
+  { id: 'walnut', name: 'Dark Walnut',  price: 650,  base: ['#6e4124', '#5b331b'], dark: [30, 12, 4], light: [160, 105, 62], knots: 3 },
+  { id: 'cherry', name: 'Red Cherry',   price: 1150, base: ['#a8452b', '#913722'], dark: [60, 14, 5], light: [215, 120, 88], knots: 3 },
+  { id: 'rose',   name: 'Rosewood',     price: 1900, base: ['#7c302b', '#672520'], dark: [34, 8, 6], light: [176, 96, 84], knots: 2 },
+  { id: 'ebony',  name: 'Black Ebony',  price: 2750, base: ['#2e2724', '#211b19'], dark: [0, 0, 0], light: [120, 104, 92], knots: 1 },
+  { id: 'olive',  name: 'Olive Burl',   price: 3400, base: ['#ab8d55', '#987946'], dark: [72, 50, 20], light: [232, 208, 152], knots: 12 },
+  { id: 'zagros', name: 'Zagros Gold',  price: 5200, base: ['#ddb455', '#c79d40'], dark: [125, 82, 14], light: [255, 242, 176], knots: 2 },
+];
+// Table logos printed in the middle of the cloth (all original designs).
+const LOGOS = [
+  { id: 'none',    name: 'No Logo',       price: 0 },
+  { id: 'eight',   name: 'Black Ball',    price: 380 },
+  { id: 'star',    name: 'Lucky Star',    price: 560 },
+  { id: 'cues',    name: 'Crossed Cues',  price: 720 },
+  { id: 'sun',     name: 'Kurdish Sun',   price: 900 },
+  { id: 'mount',   name: 'Mountains',     price: 1100 },
+  { id: 'crown',   name: 'King Crown',    price: 1450 },
+  { id: 'flame',   name: 'Fire',          price: 1700 },
+  { id: 'diamond', name: 'Diamond',       price: 2300 },
+];
 const CLOTHS = [
   { id: 'green',  name: 'Classic Green', price: 0,    c: '#2f9b36' },
   { id: 'blue',   name: 'Tournament Blue', price: 200, c: '#1f5fa8' },
@@ -75,7 +98,7 @@ const CLOTHS = [
 // ====================== SAVE DATA ======================
 const SAVE_KEY = 'poolkurdTourSave';
 const DEFAULT_SAVE = { photo: null, name: 'Player', coins: 500, xp: 0, level: 1, wins: 0, losses: 0, streak: 0, bestStreak: 0, earned: 0,
-  cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', muted: false, music: true, song: 'all', venue: 0 };
+  cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', woods: ['oak'], wood: 'oak', logos: ['none'], logo: 'none', muted: false, music: true, song: 'all', venue: 0 };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULT_SAVE));
 let S = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return fresh(); } })();
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
@@ -539,7 +562,7 @@ function finish(winner, reason) {
   const mode = G.mode, vi = G.vi;
   setTimeout(() => showModal(title, body, [
     { label: mode === 'ai' ? `Rematch (¢${fmt(VENUES[vi].fee)})` : 'Rematch', cls: 'green', fn: () => startMatch(mode, vi) },
-    { label: 'Back to Tour', cls: 'blue', fn: () => showScreen('menu') },
+    { label: 'Back to Tables', cls: 'blue', fn: () => showScreen('venues') },
   ]), 700);
 }
 
@@ -658,35 +681,109 @@ function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x
 
 // ----- table: thick orange wood rails, big white pocket rings, bright green cloth -----
 const RAIL_R = 72;                    // roundness of the outer table corners
-let woodCache = null;
-function woodPattern() {
-  // Wood is drawn once into an off-screen picture, then reused every frame.
-  if (woodCache) return woodCache;
+const woodCanvases = {}, woodPatterns = {};
+const curWood = () => WOODS.find(w => w.id === S.wood) || WOODS[0];
+function woodCanvas(w) {
+  // Each wood is painted once into an off-screen picture, then reused.
+  if (woodCanvases[w.id]) return woodCanvases[w.id];
   const W = 600, H = 120, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, '#cf8248'); base.addColorStop(0.5, '#c2733c'); base.addColorStop(1, '#cf8248');
+  base.addColorStop(0, w.base[0]); base.addColorStop(0.5, w.base[1]); base.addColorStop(1, w.base[0]);
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  // long wavy grain lines
-  for (let i = 0; i < 46; i++) {
+  const [dr, dg, db] = w.dark, [lr, lg, lb] = w.light;
+  for (let i = 0; i < 46; i++) {               // long wavy grain lines
     const y0 = rnd() * H, amp = 1 + rnd() * 5, f = (1 + Math.floor(rnd() * 3)) * Math.PI * 2 / W, ph = rnd() * 6;
-    g.strokeStyle = rnd() < 0.65 ? `rgba(105,45,14,${0.45 + rnd() * 0.35})` : `rgba(245,180,120,${0.3 + rnd() * 0.3})`;
+    g.strokeStyle = rnd() < 0.65 ? `rgba(${dr},${dg},${db},${0.45 + rnd() * 0.35})` : `rgba(${lr},${lg},${lb},${0.3 + rnd() * 0.3})`;
     g.lineWidth = 0.6 + rnd() * 1.4; g.beginPath();
     for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
   }
-  // a few knots with rings
-  for (let k = 0; k < 4; k++) {
-    const kx = 60 + rnd() * (W - 120), ky = 20 + rnd() * (H - 40);
+  for (let k = 0; k < w.knots; k++) {          // knots with rings
+    const kx = 30 + rnd() * (W - 60), ky = 15 + rnd() * (H - 30), sz = 0.6 + rnd() * 0.8;
     for (let r = 2; r < 16; r += 3) {
-      g.strokeStyle = `rgba(110,48,16,${0.5 - r / 40})`; g.lineWidth = 1;
-      g.beginPath(); g.ellipse(kx, ky, r * 2.4, r * 0.8, 0, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = `rgba(${dr},${dg},${db},${0.55 - r / 36})`; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(kx, ky, r * 2.4 * sz, r * 0.8 * sz, 0, 0, Math.PI * 2); g.stroke();
     }
   }
-  woodCache = ctx.createPattern(c, 'repeat');
-  return woodCache;
+  return (woodCanvases[w.id] = c);
 }
+function woodPattern() {
+  const w = curWood();
+  return woodPatterns[w.id] || (woodPatterns[w.id] = ctx.createPattern(woodCanvas(w), 'repeat'));
+}
+
+// ----- logos: drawn in one colour, centred, radius 1 -----
+function logoPath(g, id) {
+  const star = (cx, cy, ro, ri, n, rot) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? ri : ro, a = rot + i * Math.PI / n; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); };
+  const cut = fn => { g.save(); g.globalCompositeOperation = 'destination-out'; fn(); g.restore(); };
+  // badge ring around every logo
+  g.lineWidth = 0.055; g.beginPath(); g.arc(0, 0, 0.95, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 0.02; g.beginPath(); g.arc(0, 0, 0.86, 0, Math.PI * 2); g.stroke();
+  if (id === 'sun') {
+    g.beginPath(); g.arc(0, 0, 0.38, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 21; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / 21, w = Math.PI / 21 * 0.9;
+      g.beginPath(); g.moveTo(Math.cos(a - w) * 0.35, Math.sin(a - w) * 0.35); g.lineTo(Math.cos(a) * 0.76, Math.sin(a) * 0.76); g.lineTo(Math.cos(a + w) * 0.35, Math.sin(a + w) * 0.35); g.closePath(); g.fill();
+    }
+  } else if (id === 'eight') {
+    g.beginPath(); g.arc(0, 0, 0.66, 0, Math.PI * 2); g.fill();
+    cut(() => { g.beginPath(); g.arc(0, 0, 0.3, 0, Math.PI * 2); g.fill(); });
+    g.font = 'bold 0.42px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('8', 0, 0.02);
+  } else if (id === 'star') {
+    star(0, 0.03, 0.72, 0.3, 5, -Math.PI / 2); g.fill();
+    cut(() => { star(0, 0.03, 0.36, 0.15, 5, -Math.PI / 2); g.fill(); });
+    for (const [x, y] of [[-0.55, -0.45], [0.55, -0.45]]) { star(x, y, 0.1, 0.04, 4, 0); g.fill(); }
+  } else if (id === 'cues') {
+    for (const s of [-1, 1]) { g.save(); g.rotate(s * Math.PI / 4); g.beginPath(); g.moveTo(-0.025, -0.78); g.lineTo(0.025, -0.78); g.lineTo(0.06, 0.78); g.lineTo(-0.06, 0.78); g.closePath(); g.fill(); g.restore(); }
+    g.beginPath(); g.arc(0, -0.42, 0.17, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(0, 0.45, 0.17, 0, Math.PI * 2); g.fill();
+  } else if (id === 'mount') {
+    g.beginPath(); g.arc(0.28, -0.32, 0.17, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(-0.78, 0.5); g.lineTo(-0.3, -0.2); g.lineTo(-0.05, 0.12); g.lineTo(0.22, -0.05); g.lineTo(0.78, 0.5); g.closePath(); g.fill();
+    cut(() => { g.beginPath(); g.moveTo(-0.3, -0.2); g.lineTo(-0.42, -0.03); g.lineTo(-0.33, -0.07); g.lineTo(-0.27, 0.0); g.lineTo(-0.18, -0.03); g.closePath(); g.fill(); });
+    g.fillRect(-0.7, 0.58, 1.4, 0.06);
+  } else if (id === 'crown') {
+    g.beginPath(); g.moveTo(-0.62, 0.35); g.lineTo(-0.7, -0.3); g.lineTo(-0.32, 0.02); g.lineTo(0, -0.48); g.lineTo(0.32, 0.02); g.lineTo(0.7, -0.3); g.lineTo(0.62, 0.35); g.closePath(); g.fill();
+    g.fillRect(-0.64, 0.42, 1.28, 0.14);
+    for (const [x, y] of [[-0.7, -0.36], [0, -0.55], [0.7, -0.36]]) { g.beginPath(); g.arc(x, y, 0.09, 0, Math.PI * 2); g.fill(); }
+    cut(() => { for (const x of [-0.3, 0, 0.3]) { g.beginPath(); g.arc(x, 0.18, 0.07, 0, Math.PI * 2); g.fill(); } });
+  } else if (id === 'flame') {
+    g.beginPath(); g.moveTo(0, -0.78);
+    g.bezierCurveTo(0.2, -0.45, 0.62, -0.2, 0.5, 0.28); g.bezierCurveTo(0.42, 0.6, 0.18, 0.72, 0, 0.72);
+    g.bezierCurveTo(-0.18, 0.72, -0.48, 0.6, -0.52, 0.25); g.bezierCurveTo(-0.55, -0.05, -0.3, -0.2, -0.22, -0.45);
+    g.bezierCurveTo(-0.12, -0.25, -0.05, -0.2, 0, -0.78); g.closePath(); g.fill();
+    cut(() => { g.beginPath(); g.moveTo(0, -0.12); g.bezierCurveTo(0.12, 0.05, 0.28, 0.2, 0.22, 0.42); g.bezierCurveTo(0.17, 0.58, -0.17, 0.58, -0.22, 0.42); g.bezierCurveTo(-0.26, 0.24, -0.08, 0.1, 0, -0.12); g.fill(); });
+  } else if (id === 'diamond') {
+    g.beginPath(); g.moveTo(-0.62, -0.2); g.lineTo(-0.36, -0.55); g.lineTo(0.36, -0.55); g.lineTo(0.62, -0.2); g.lineTo(0, 0.68); g.closePath(); g.fill();
+    cut(() => {
+      g.lineWidth = 0.035; g.beginPath();
+      g.moveTo(-0.62, -0.2); g.lineTo(0.62, -0.2);
+      g.moveTo(-0.36, -0.55); g.lineTo(-0.18, -0.2); g.lineTo(0, -0.55); g.lineTo(0.18, -0.2); g.lineTo(0.36, -0.55);
+      g.moveTo(-0.18, -0.2); g.lineTo(0, 0.68); g.lineTo(0.18, -0.2); g.stroke();
+    });
+  }
+}
+const logoCanvases = {};
+function logoCanvas(id, color, px = 256) {
+  const key = id + color + px;
+  if (logoCanvases[key]) return logoCanvases[key];
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d'); g.translate(px / 2, px / 2); g.scale(px / 2, px / 2);
+  g.fillStyle = g.strokeStyle = color;
+  if (id !== 'none') logoPath(g, id);
+  return (logoCanvases[key] = c);
+}
+function drawTableLogo(cloth) {
+  if (!S.logo || S.logo === 'none') return;
+  const size = 92;
+  ctx.save(); ctx.translate(TW / 2, TH / 2); if (rotated) ctx.rotate(Math.PI / 2);
+  ctx.globalAlpha = 0.7;
+  ctx.drawImage(logoCanvas(S.logo, shade(cloth, 0.45)), -size, -size, size * 2, size * 2);
+  ctx.restore();
+}
+
 function cushionPolys() {
   const cm = CM, sm = SM, j = J;
   const tl = [[cm - j, -j], [cm, 0], [TW / 2 - sm, 0], [TW / 2 - sm + 6, -j]];
@@ -716,7 +813,7 @@ function drawTable() {
   const cloth = (CLOTHS.find(c => c.id === S.cloth) || CLOTHS[0]).c;
   // table shadow on the floor
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 34 * scale * dpr; ctx.shadowOffsetY = 12 * scale * dpr;
-  ctx.fillStyle = '#b86a35'; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.fill(); ctx.restore();
+  ctx.fillStyle = curWood().base[1]; rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.fill(); ctx.restore();
   // wood rails, grain running along each rail, with a rounded (bevelled) look
   const wood = woodPattern();
   ctx.save(); rrect(-RAIL, -RAIL, TW + 2 * RAIL, TH + 2 * RAIL, RAIL_R); ctx.clip();
@@ -744,6 +841,7 @@ function drawTable() {
   fg.addColorStop(0, shade(cloth, 0.14)); fg.addColorStop(1, shade(cloth, -0.12));
   ctx.fillStyle = fg; ctx.fillRect(-J, -J, TW + 2 * J, TH + 2 * J);
   ctx.fillStyle = feltPattern(); ctx.fillRect(-J, -J, TW + 2 * J, TH + 2 * J);
+  drawTableLogo(cloth);
   // cushions
   for (const poly of cushionPolys()) {
     ctx.beginPath(); poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
@@ -1076,7 +1174,7 @@ function draw() {
 }
 
 // ====================== LOOP ======================
-let last = 0, screen = 'menu';
+let last = 0, screen = 'home';
 function frame(t) {
   const dt = Math.min(0.033, (t - last) / 1000 || 0); last = t;
   if (G && screen === 'game') {
@@ -1243,8 +1341,9 @@ const hideModal = () => $('modal').classList.remove('show');
 function showScreen(name) {
   screen = name;
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === name));
-  if (name === 'menu') { renderMenu(); }
+  if (name === 'menu' || name === 'home' || name === 'venues') { renderMenu(); }
   else requestAnimationFrame(resize);
+  if (name !== 'menu' && previewing) { previewing = false; musicStopNow(0.4); }
 }
 
 function miniBall(n, done) {
@@ -1282,7 +1381,7 @@ function startMatch(mode, vi) {
   const v = VENUES[vi];
   if (mode === 'ai') {
     if (S.level < v.level) return showModal('Locked', `<p>Reach level ${v.level} to play at ${v.name}.</p>`, [{ label: 'OK' }]);
-    if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} to enter ${v.name}.</p>`, [{ label: 'OK', fn: () => showScreen('menu') }]);
+    if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} to enter ${v.name}.</p>`, [{ label: 'OK', fn: () => showScreen('venues') }]);
     S.coins -= v.fee; save(); sfx('coin');
   }
   showScreen('game');
@@ -1295,11 +1394,11 @@ function leaveMatch() {
   const ai = G.mode === 'ai';
   showModal('Leave match?', ai ? '<p>Leaving counts as a loss and you lose your entry fee.</p>' : '<p>The match will end.</p>', [
     { label: 'Stay', cls: 'green' },
-    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); showScreen('menu'); } },
+    { label: 'Leave', cls: 'red', fn: () => { if (ai) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); showScreen('venues'); } },
   ]);
 }
 $('quitBtn').onclick = () => {
-  if (!G || G.over) { musicStop(); return showScreen('menu'); }
+  if (!G || G.over) { musicStop(); return showScreen('venues'); }
   const body = G.mode === 'ai' ? `<p>Prize <b>¢${fmt(G.venue.prize)}</b></p>` : '<p>Friendly match</p>';
   showModal(G.mode === 'ai' ? G.venue.name : 'Menu', body, [
     { label: 'Resume', cls: 'green' },
@@ -1321,24 +1420,171 @@ function renderStats() {
   $('xpFill').style.width = (S.xp / xpNeeded(S.level) * 100) + '%';
   $('winsNum').textContent = fmt(S.wins);
   $('coinsNum').textContent = fmt(S.coins);
+  document.querySelectorAll('.cLvl').forEach(e => e.textContent = S.level);
+  document.querySelectorAll('.cCoins').forEach(e => e.textContent = fmt(S.coins));
 }
-function renderTour() {
-  const v = VENUES[S.venue], locked = S.level < v.level;
-  const card = $('venueCard');
-  card.className = 'venue-card' + (locked ? ' locked' : '');
-  card.style.background = `radial-gradient(ellipse at 50% 20%, ${v.bg[0]}, ${v.bg[1]})`;
-  card.innerHTML = `
-    <div><div class="sign">${v.name}</div><div class="tag">${v.tag}</div></div>
-    <div class="icon">${v.icon}</div>
-    <div class="mini-table"></div>
-    <div class="info-row"><span class="chip">Entry ¢${fmt(v.fee)}</span><span class="chip prize">Win ¢${fmt(v.prize)}</span></div>
-    ${locked ? `<div class="lockmsg">Reach level ${v.level} to unlock</div>` : ''}`;
+// ----- art helpers for menus -----
+const flat = (x, y) => [x, y];
+function artBall(g, n, x, y, r, number) {
+  g.save(); g.translate(x, y); g.scale(r / R, r / R);
+  paintBall(g, n, flat, 'shadow'); paintBall(g, n, flat, 'body');
+  if (number) {
+    g.fillStyle = '#fbfbf2'; g.beginPath(); g.ellipse(-R * 0.12, -R * 0.15, R * 0.45, R * 0.42, -0.3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111'; g.font = `bold ${R * 0.6}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(-R * 0.12, -R * 0.13); g.rotate(-0.3); g.fillText(number, 0, R * 0.03); g.restore();
+  }
+  g.restore();
+}
+function artCoins(g, x, y, r, n) {
+  // blue playing chips with white edge stripes and a golden Kurdish sun in the middle
+  const k = 0.42, th = r * 0.2;
+  for (let i = 0; i < n; i++) {
+    const cy = y - i * th;
+    // side of the chip
+    g.fillStyle = '#123b9c'; g.beginPath(); g.ellipse(x, cy + th, r, r * k, 0, 0, Math.PI); g.lineTo(x - r, cy); g.ellipse(x, cy, r, r * k, 0, Math.PI, 0, true); g.closePath(); g.fill();
+    g.fillStyle = '#f2f4fa';
+    for (let j = 0; j < 5; j++) {
+      const a0 = (j + 0.25) * Math.PI / 5, a1 = a0 + Math.PI / 12;
+      const x0 = x + Math.cos(a0) * r, x1 = x + Math.cos(a1) * r;
+      g.beginPath(); g.moveTo(x0, cy + Math.sin(a0) * r * k); g.lineTo(x1, cy + Math.sin(a1) * r * k);
+      g.lineTo(x1, cy + th + Math.sin(a1) * r * k); g.lineTo(x0, cy + th + Math.sin(a0) * r * k); g.fill();
+    }
+    g.strokeStyle = 'rgba(0,0,30,0.35)'; g.lineWidth = Math.max(0.5, r * 0.03);
+    g.beginPath(); g.ellipse(x, cy + th, r, r * k, 0, 0, Math.PI); g.stroke();
+    // top face
+    const tg = g.createLinearGradient(x - r, cy - r * k, x + r, cy + r * k);
+    tg.addColorStop(0, '#4a86ff'); tg.addColorStop(0.5, '#2a62e0'); tg.addColorStop(1, '#173fa8');
+    g.fillStyle = tg; g.beginPath(); g.ellipse(x, cy, r, r * k, 0, 0, Math.PI * 2); g.fill();
+    // white edge marks on top
+    g.fillStyle = '#f7f9ff';
+    for (let j = 0; j < 8; j++) {
+      const a0 = j * Math.PI / 4 + 0.2, a1 = a0 + 0.28;
+      g.beginPath(); g.moveTo(x + Math.cos(a0) * r, cy + Math.sin(a0) * r * k); g.lineTo(x + Math.cos(a1) * r, cy + Math.sin(a1) * r * k);
+      g.lineTo(x + Math.cos(a1) * r * 0.8, cy + Math.sin(a1) * r * k * 0.8); g.lineTo(x + Math.cos(a0) * r * 0.8, cy + Math.sin(a0) * r * k * 0.8); g.fill();
+    }
+    g.strokeStyle = '#ffffff'; g.lineWidth = r * 0.07; g.beginPath(); g.ellipse(x, cy, r * 0.62, r * k * 0.62, 0, 0, Math.PI * 2); g.stroke();
+    if (i === n - 1) {
+      g.save(); g.translate(x, cy); g.scale(1, k); g.strokeStyle = '#ffffff'; g.lineWidth = r * 0.13; g.lineCap = 'butt';
+      g.beginPath(); g.arc(0, 0, r * 0.34, 0.75, Math.PI * 2 - 0.75); g.stroke(); g.restore();
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(x - r * 0.3, cy - r * k * 0.35, r * 0.45, r * k * 0.3, -0.2, 0, Math.PI * 2); g.fill();
+    }
+  }
+}
+function artCue(g, x1, y1, x2, y2, w) {
+  const a = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1);
+  g.save(); g.translate(x1, y1); g.rotate(a);
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.moveTo(6, w * 0.6 + 6); g.lineTo(L + 6, w * 0.25 + 6); g.lineTo(L + 6, -w * 0.25 + 6); g.lineTo(6, -w * 0.6 + 6); g.fill();
+  const cg = g.createLinearGradient(0, 0, L, 0);
+  cg.addColorStop(0, '#2a140a'); cg.addColorStop(0.28, '#5a2c12'); cg.addColorStop(0.3, '#e3c27a'); cg.addColorStop(0.31, '#5a2c12');
+  cg.addColorStop(0.42, '#e8c88f'); cg.addColorStop(0.93, '#f3dfb5'); cg.addColorStop(0.94, '#ffffff'); cg.addColorStop(0.975, '#ffffff'); cg.addColorStop(0.976, '#3d7fe0'); cg.addColorStop(1, '#3d7fe0');
+  g.fillStyle = cg; g.beginPath(); g.moveTo(0, w * 0.6); g.lineTo(L, w * 0.25); g.lineTo(L, -w * 0.25); g.lineTo(0, -w * 0.6); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, -w * 0.35, L, w * 0.12);
+  g.restore();
+}
+function drawLogoSun() {
+  const c = $('logoSun'); if (!c || c.dataset.done) return; c.dataset.done = 1;
+  const g = c.getContext('2d'), s = c.width / 2; g.translate(s, s);
+  const glow = g.createRadialGradient(0, 0, s * 0.2, 0, 0, s); glow.addColorStop(0, 'rgba(255,220,80,0.55)'); glow.addColorStop(1, 'rgba(255,220,80,0)');
+  g.fillStyle = glow; g.fillRect(-s, -s, 2 * s, 2 * s);
+  g.fillStyle = '#ffd23f';
+  for (let i = 0; i < 21; i++) {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / 21, w = Math.PI / 21 * 0.6;
+    g.beginPath(); g.moveTo(Math.cos(a - w) * s * 0.42, Math.sin(a - w) * s * 0.42); g.lineTo(Math.cos(a) * s * 0.95, Math.sin(a) * s * 0.95); g.lineTo(Math.cos(a + w) * s * 0.42, Math.sin(a + w) * s * 0.42); g.fill();
+  }
+  g.beginPath(); g.arc(0, 0, s * 0.38, 0, Math.PI * 2); g.fill();
+}
+const venueArt = {};
+function drawVenueArt(v, i) {
+  if (venueArt[i]) return venueArt[i];
+  const W = 720, H = 600, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const bg = g.createRadialGradient(W * 0.5, H * 0.2, 20, W * 0.5, H * 0.4, W * 0.8);
+  bg.addColorStop(0, v.bg[0]); bg.addColorStop(1, v.bg[1]); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // wall panels
+  g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 3;
+  for (let x = 40; x < W; x += 90) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H * 0.55); g.stroke(); }
+  // shelf with bottles
+  g.fillStyle = 'rgba(30,15,5,0.75)'; g.fillRect(W * 0.55, H * 0.33, W * 0.42, 12);
+  let seed = 3 + i * 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 7; k++) {
+    const bx = W * 0.58 + k * W * 0.055, bh = 40 + rnd() * 30, col = ['#2e6b3a', '#7a4a1a', '#b8862b', '#5a2a2a', '#3a5a7a'][Math.floor(rnd() * 5)];
+    g.fillStyle = col; g.globalAlpha = 0.85;
+    g.beginPath(); g.roundRect ? g.roundRect(bx, H * 0.33 - bh, 22, bh, 5) : g.rect(bx, H * 0.33 - bh, 22, bh); g.fill();
+    g.fillRect(bx + 7, H * 0.33 - bh - 16, 8, 18); g.globalAlpha = 1;
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(bx + 4, H * 0.33 - bh + 6, 4, bh - 12);
+  }
+  // hanging lamp + warm light on the table
+  g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.moveTo(W * 0.5, 0); g.lineTo(W * 0.5, H * 0.36); g.stroke();
+  const glow = g.createRadialGradient(W * 0.5, H * 0.7, 10, W * 0.5, H * 0.7, W * 0.55);
+  glow.addColorStop(0, 'rgba(255,230,160,0.35)'); glow.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = glow; g.fillRect(0, H * 0.3, W, H * 0.7);
+  g.fillStyle = '#1d4d2a'; g.beginPath(); g.moveTo(W * 0.42, H * 0.43); g.lineTo(W * 0.58, H * 0.43); g.lineTo(W * 0.53, H * 0.36); g.lineTo(W * 0.47, H * 0.36); g.fill();
+  g.fillStyle = '#ffe9a8'; g.beginPath(); g.ellipse(W * 0.5, H * 0.43, W * 0.08, 6, 0, 0, Math.PI * 2); g.fill();
+  // venue icon
+  g.font = `${H * 0.17}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v.icon, W * 0.8, H * 0.16);
+  // pool table in perspective
+  const wood = WOODS[i % WOODS.length], ty = H * 0.6;
+  g.fillStyle = wood.base[1]; g.beginPath(); g.moveTo(W * 0.14, ty); g.lineTo(W * 0.86, ty); g.lineTo(W * 1.08, H * 1.05); g.lineTo(-W * 0.08, H * 1.05); g.closePath(); g.fill();
+  g.fillStyle = wood.base[0]; g.fillRect(W * 0.14, ty - 8, W * 0.72, 10);
+  g.fillStyle = '#2f9b36'; g.beginPath(); g.moveTo(W * 0.19, ty + 12); g.lineTo(W * 0.81, ty + 12); g.lineTo(W * 0.99, H * 1.05); g.lineTo(W * 0.01, H * 1.05); g.closePath(); g.fill();
+  const cl = g.createLinearGradient(0, ty, 0, H); cl.addColorStop(0, 'rgba(0,0,0,0.25)'); cl.addColorStop(0.4, 'rgba(0,0,0,0)'); g.fillStyle = cl; g.fill();
+  g.fillStyle = '#050505';
+  for (const [px, py, rx] of [[0.2, ty + 14, 18], [0.5, ty + 10, 16], [0.8, ty + 14, 18]]) { g.beginPath(); g.ellipse(W * px, py, rx, rx * 0.45, 0, 0, Math.PI * 2); g.fill(); }
+  artBall(g, 1, W * 0.36, H * 0.8, 24); artBall(g, 9, W * 0.47, H * 0.74, 21); artBall(g, 8, W * 0.62, H * 0.84, 26); artBall(g, 0, W * 0.25, H * 0.9, 27);
+  // hanging wooden sign with the venue name
+  const sx = W * 0.05, sy = H * 0.07, sw = W * 0.5, sh = H * 0.22;
+  g.strokeStyle = '#222'; g.lineWidth = 3; g.beginPath(); g.moveTo(sx + sw * 0.2, 0); g.lineTo(sx + sw * 0.2, sy); g.moveTo(sx + sw * 0.8, 0); g.lineTo(sx + sw * 0.8, sy); g.stroke();
+  g.save(); g.translate(sx + sw / 2, sy + sh / 2); g.rotate(-0.03);
+  g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 14; g.shadowOffsetY = 6;
+  g.fillStyle = '#2f5a2a'; g.beginPath(); g.roundRect ? g.roundRect(-sw / 2, -sh / 2, sw, sh, 18) : g.rect(-sw / 2, -sh / 2, sw, sh); g.fill();
+  g.shadowColor = 'transparent';
+  g.strokeStyle = '#d9b04f'; g.lineWidth = 6; g.stroke();
+  g.strokeStyle = '#7a5a1a'; g.lineWidth = 2; g.beginPath(); g.roundRect ? g.roundRect(-sw / 2 + 10, -sh / 2 + 10, sw - 20, sh - 20, 12) : g.rect(-sw / 2 + 10, -sh / 2 + 10, sw - 20, sh - 20); g.stroke();
+  let fs = 58; g.font = `900 ${fs}px "Arial Black", Impact, sans-serif`;
+  while (g.measureText(v.name).width > sw - 40 && fs > 26) { fs -= 2; g.font = `900 ${fs}px "Arial Black", Impact, sans-serif`; }
+  g.fillStyle = '#ffe9a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = '#1a2a12'; g.strokeText(v.name, 0, 2); g.fillText(v.name, 0, 2);
+  g.restore();
+  // tag ribbon
+  g.font = 'bold 26px "Trebuchet MS", sans-serif'; const tw = g.measureText(v.tag.toUpperCase()).width + 30;
+  g.fillStyle = '#1f3a1b'; g.fillRect(sx + sw / 2 - tw / 2, sy + sh + 10, tw, 38); g.strokeStyle = '#d9b04f'; g.lineWidth = 2; g.strokeRect(sx + sw / 2 - tw / 2, sy + sh + 10, tw, 38);
+  g.fillStyle = '#ffe9a8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v.tag.toUpperCase(), sx + sw / 2, sy + sh + 30);
+  return (venueArt[i] = c.toDataURL('image/jpeg', 0.85));
+}
+function renderVenues() {
+  const st = $('vStage');
+  if (!st.dataset.built) {
+    st.dataset.built = 1;
+    st.innerHTML = VENUES.map((v, i) => `<div class="vcard" data-i="${i}"><img alt="" src="${v.art || drawVenueArt(v, i)}" style="width:100%;height:100%;display:block;object-fit:cover">
+      <div class="vinfo"><span>Entry <i class="coin2">C</i>${fmt(v.fee)}</span><span class="prize">Win <i class="coin2">C</i>${fmt(v.prize)}</span></div><div class="vlock" hidden></div></div>`).join('')
+      + '<button class="varrow l" id="vPrev" aria-label="Previous table">‹</button><button class="varrow r" id="vNext" aria-label="Next table">›</button>';
+    $('vPrev').onclick = e => { e.stopPropagation(); pickVenue(S.venue - 1); };
+    $('vNext').onclick = e => { e.stopPropagation(); pickVenue(S.venue + 1); };
+    st.addEventListener('click', e => { const c = e.target.closest('.vcard'); if (c) pickVenue(+c.dataset.i); });
+    let sx = null;
+    st.addEventListener('pointerdown', e => { sx = e.clientX; });
+    st.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) { pickVenue(S.venue + (dx < 0 ? 1 : -1)); swallowClick = true; } });
+  }
+  st.querySelectorAll('.vcard').forEach(c => {
+    const i = +c.dataset.i, o = i - S.venue, v = VENUES[i];
+    const pos = o < 0 ? ['-70%', 0.9, 0] : o === 0 ? ['0%', 1, 1] : o === 1 ? ['52%', 0.78, 0.8] : o === 2 ? ['92%', 0.6, 0.5] : ['120%', 0.5, 0];
+    c.style.transform = `translate(${pos[0]}, -50%) scale(${pos[1]})`;
+    c.style.opacity = pos[2]; c.style.zIndex = 20 - Math.abs(o);
+    c.style.filter = o === 0 ? 'none' : 'brightness(.6)';
+    c.style.pointerEvents = pos[2] ? '' : 'none';
+    const lock = c.querySelector('.vlock'), locked = S.level < v.level;
+    lock.hidden = !locked; if (locked) lock.innerHTML = `<div><b>🔒</b>Reach level ${v.level}</div>`;
+  });
+  const v = VENUES[S.venue], locked = S.level < v.level, poor = S.coins < v.fee;
+  $('vSingleSub').textContent = locked ? `Locked — reach level ${v.level}` : poor ? `You need ¢${fmt(v.fee)} to enter` : 'vs computer';
+  $('vSingle').disabled = locked || poor;
   $('venueDots').innerHTML = VENUES.map((_, i) => `<span class="${i === S.venue ? 'on' : ''}"></span>`).join('');
-  $('prevVenue').disabled = S.venue === 0;
-  $('nextVenue').disabled = S.venue === VENUES.length - 1;
-  const btn = $('playWinBtn');
-  btn.innerHTML = `Play &amp; Win ¢${fmt(v.prize)}<small>Entry ¢${fmt(v.fee)}</small>`;
-  btn.disabled = locked || S.coins < v.fee;
+  $('vPrev').disabled = S.venue === 0; $('vNext').disabled = S.venue === VENUES.length - 1;
+}
+let swallowClick = false;
+function pickVenue(i) {
+  if (swallowClick) { swallowClick = false; if (i !== S.venue + 1 && i !== S.venue - 1) return; }
+  i = clamp(i, 0, VENUES.length - 1); if (i === S.venue) return;
+  S.venue = i; save(); renderVenues(); sfx('clack', 0.6);
 }
 function renderShop() {
   const item = (it, owned, equipped, preview, kind) => `
@@ -1352,6 +1598,30 @@ function renderShop() {
     `<div class="cue-prev" style="background:linear-gradient(90deg,#3d8bff 0 3%,#fff 3% 6%,${c.c[0]} 6% 55%,${c.c[1]} 60%)"></div>`, 'cue')).join('');
   $('shopCloths').innerHTML = CLOTHS.map(c => item(c, S.cloths.includes(c.id), S.cloth === c.id,
     `<div class="cloth-prev" style="background:${c.c}"></div>`, 'cloth')).join('');
+  $('shopWoods').innerHTML = WOODS.map(w => item(w, S.woods.includes(w.id), S.wood === w.id,
+    `<img class="wood-prev" alt="" src="${woodThumb(w)}">`, 'wood')).join('');
+  $('shopLogos').innerHTML = LOGOS.map(l => item(l, S.logos.includes(l.id), S.logo === l.id,
+    `<img class="logo-prev" alt="" src="${logoThumb(l)}">`, 'logo')).join('');
+}
+const thumbs = {};
+function woodThumb(w) {
+  if (thumbs['w' + w.id]) return thumbs['w' + w.id];
+  const c = document.createElement('canvas'); c.width = 240; c.height = 80; const g = c.getContext('2d');
+  g.drawImage(woodCanvas(w), 0, 10, 240, 80, 0, 0, 240, 80);
+  const sh = g.createLinearGradient(0, 0, 0, 80);
+  sh.addColorStop(0, 'rgba(255,230,190,0.35)'); sh.addColorStop(0.2, 'rgba(255,230,190,0)'); sh.addColorStop(0.8, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.4)');
+  g.fillStyle = sh; g.fillRect(0, 0, 240, 80);
+  return (thumbs['w' + w.id] = c.toDataURL());
+}
+function logoThumb(l) {
+  if (thumbs['l' + l.id]) return thumbs['l' + l.id];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const cl = (CLOTHS.find(x => x.id === S.cloth) || CLOTHS[0]).c;
+  const bg = g.createRadialGradient(64, 64, 10, 64, 64, 64); bg.addColorStop(0, shade(cl, 0.12)); bg.addColorStop(1, shade(cl, -0.15));
+  g.fillStyle = bg; g.beginPath(); g.arc(64, 64, 64, 0, Math.PI * 2); g.fill();
+  if (l.id === 'none') { g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 30, 0, Math.PI * 2); g.moveTo(43, 85); g.lineTo(85, 43); g.stroke(); }
+  else g.drawImage(logoCanvas(l.id, '#f3e6b0', 200), 14, 14, 100, 100);
+  return (thumbs['l' + l.id] = c.toDataURL());
 }
 function renderProfile() {
   $('nameInput').value = S.name;
@@ -1368,7 +1638,7 @@ function renderMenu() {
     S.coins += 100; save();
     setTimeout(() => showModal('Free coins!', '<p>You ran low, so here is <b>¢100</b> to get back on the tour.</p>', [{ label: 'Thanks!', cls: 'green' }]), 300);
   }
-  renderStats(); renderTour(); renderShop(); renderProfile(); renderSettings();
+  renderStats(); renderVenues(); renderShop(); renderProfile(); renderSettings();
 }
 
 document.querySelectorAll('.tab[data-tab]').forEach(t => t.onclick = () => {
@@ -1382,25 +1652,55 @@ function renderSettings() {
   renderSongs();
 }
 $('setSound').onclick = () => { S.muted = !S.muted; save(); renderSettings(); sfx('click'); };
-$('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); };
+$('setMusic').onclick = () => { S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); renderHomeMusic(); };
 $('songList').addEventListener('click', e => {
   const play = e.target.closest('[data-play]'); if (play) { audio(); return previewSong(play.dataset.play); }
   const row = e.target.closest('[data-song]'); if (row && S.music) chooseSong(row.dataset.song);
 });
-$('prevVenue').onclick = () => { S.venue = Math.max(0, S.venue - 1); save(); renderTour(); };
-$('nextVenue').onclick = () => { S.venue = Math.min(VENUES.length - 1, S.venue + 1); save(); renderTour(); };
-$('playWinBtn').onclick = () => { audio(); startMatch('ai', S.venue); };
-$('friendBtn').onclick = () => { audio(); startMatch('friend', S.venue); };
+// ----- start menu & table choice -----
+function openMenu(tab) { showScreen('menu'); document.querySelector(`.tab[data-tab="${tab}"]`).click(); }
+const RULES = `<div style="text-align:left;line-height:1.5">
+  <p>🎱 <b>Break:</b> place the white ball behind the line and hit the triangle.</p>
+  <p>🔴🟡 The first ball you pot makes you <b>REDS</b> or <b>YELLOWS</b>.</p>
+  <p>➡️ Pot one of yours and you shoot again. Miss and it's the other player's turn.</p>
+  <p>⚠️ <b>Foul</b> (white ball in a pocket, hitting the wrong ball first, or hitting nothing): your rival gets the white ball in hand.</p>
+  <p>⚫ Pot all of your balls, then the <b>black</b> to win. Pot the black too early and you lose!</p></div>`;
+const showRules = () => showModal('How to play', RULES, [{ label: 'Got it', cls: 'green' }]);
+$('homePlay').onclick = () => { audio(); showScreen('venues'); };
+$('homeShop').onclick = () => openMenu('shop');
+$('homeProfile').onclick = () => openMenu('profile');
+$('homeSettings').onclick = () => openMenu('settings');
+$('homeRules').onclick = showRules;
+function renderHomeMusic() { $('homeMusic').classList.toggle('off', !S.music); $('homeMusicTxt').textContent = S.music ? 'Music on' : 'Music off'; }
+$('homeMusic').onclick = () => { audio(); S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); renderHomeMusic(); };
+renderHomeMusic();
+// Phones: go full screen and stay sideways after the first tap (Android/Chrome).
+// iPhone Safari does not allow this; there "Add to Home Screen" opens it full screen.
+document.addEventListener('pointerdown', () => {
+  const el = document.documentElement;
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement || !el.requestFullscreen) return;
+  el.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation && window.screen.orientation.lock && window.screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+}, { capture: true });
+$('vRules').onclick = showRules;
+$('vBack').onclick = () => showScreen('home');
+$('menuBack').onclick = () => showScreen('home');
+$('vSingle').onclick = () => { audio(); startMatch('ai', S.venue); };
+$('vTwo').onclick = () => { audio(); startMatch('friend', S.venue); };
+const SHOP = {
+  cue: { list: CUES, owned: 'cues' }, cloth: { list: CLOTHS, owned: 'cloths' },
+  wood: { list: WOODS, owned: 'woods' }, logo: { list: LOGOS, owned: 'logos' },
+};
 $('pane-shop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.buy) {
-    const [kind, id] = b.dataset.buy.split(':'), list = kind === 'cue' ? CUES : CLOTHS, it = list.find(x => x.id === id);
+    const [kind, id] = b.dataset.buy.split(':'), it = SHOP[kind].list.find(x => x.id === id);
     if (S.coins < it.price) return;
-    S.coins -= it.price; (kind === 'cue' ? S.cues : S.cloths).push(id); S[kind] = id; sfx('coin');
+    S.coins -= it.price; S[SHOP[kind].owned].push(id); S[kind] = id; sfx('coin');
   } else if (b.dataset.equip) {
     const [kind, id] = b.dataset.equip.split(':'); S[kind] = id;
   } else return;
   save(); renderMenu();
+  if (b.dataset.equip && b.dataset.equip.startsWith('cloth') || b.dataset.buy && b.dataset.buy.startsWith('cloth')) { for (const k in thumbs) if (k[0] === 'l') delete thumbs[k]; renderShop(); }
 });
 $('photoInput').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
