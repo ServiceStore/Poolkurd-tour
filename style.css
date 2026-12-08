@@ -173,7 +173,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   box-shadow: 0 0 0 2px #c9a24a, 0 3px 8px #000b; }
 .spin-dot { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
   background: #e53935; box-shadow: 0 0 0 2px #fff, 0 0 6px #e53935; transition: left .12s, top .12s; }
-.spin-pop { position: fixed; inset: 0; z-index: 12; background: #000a; display: none; place-items: center; padding: 16px; }
+.spin-pop { position: fixed; inset: 0; z-index: 100; background: #000a; display: none; place-items: center; padding: 16px; }
 .spin-pop.show { display: grid; }
 .spin-panel { background: linear-gradient(#2a2f37, #181b20); border: 3px solid #c9a24a; border-radius: 18px; padding: 16px 20px;
   display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -217,7 +217,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 }
 
 /* ---------------- MODAL ---------------- */
-.modal { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 10; padding: 16px; }
+.modal { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 100; padding: 16px; }
 .modal.show { display: grid; }
 .modal-box { background: linear-gradient(#2a2f37, #181b20); border: 3px solid #c9a24a; border-radius: 18px; padding: 20px 24px;
   width: min(380px, 100%); text-align: center; box-shadow: 0 20px 50px #000; }
