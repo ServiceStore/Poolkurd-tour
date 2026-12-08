@@ -1334,12 +1334,12 @@ const TEA_CONT = [[33, 93, 237], [67, 105, 227], [100, 103, 227], [133, 100, 230
   .map(([y, l, r]) => [y * TS, l * TS, r * TS]);
 function teaSpan(y) {          // inside of the glass on row y (walls left out)
   const C = TEA_CONT;
-  if (y <= C[0][0]) return [Math.round(C[0][1] + 2.4), Math.round(C[0][2] - 2.4)];
+  if (y <= C[0][0]) return [Math.round(C[0][1] + 1.4), Math.round(C[0][2] - 1.4)];
   for (let i = 0; i < C.length - 1; i++) if (y <= C[i + 1][0]) {
     const k = (y - C[i][0]) / (C[i + 1][0] - C[i][0]);
-    return [Math.round(C[i][1] + (C[i + 1][1] - C[i][1]) * k + 2.4), Math.round(C[i][2] + (C[i + 1][2] - C[i][2]) * k - 2.4)];
+    return [Math.round(C[i][1] + (C[i + 1][1] - C[i][1]) * k + 1.4), Math.round(C[i][2] + (C[i + 1][2] - C[i][2]) * k - 1.4)];
   }
-  const L = C[C.length - 1]; return [Math.round(L[1] + 2.4), Math.round(L[2] - 2.4)];
+  const L = C[C.length - 1]; return [Math.round(L[1] + 1.4), Math.round(L[2] - 1.4)];
 }
 let teaBase = null;
 function teaPrep() {           // read the glass picture once and mark which pixels are tea
@@ -1348,7 +1348,7 @@ function teaPrep() {           // read the glass picture once and mark which pix
   const w = TEA_IMG.naturalWidth, h = TEA_IMG.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); g.drawImage(TEA_IMG, 0, 0);
   const d = g.getImageData(0, 0, w, h), mask = new Uint8Array(w * h);
-  for (let y = Math.floor(TEA_TOP) - 3; y <= Math.ceil(TEA_BOT); y++) {
+  for (let y = Math.floor(24 * TS); y <= Math.ceil(TEA_BOT); y++) {
     const [l, r] = teaSpan(y);
     for (let x = l; x <= r; x++) {
       const i = (y * w + x) * 4, R = d.data[i], G2 = d.data[i + 1], B = d.data[i + 2];
@@ -1359,23 +1359,47 @@ function teaPrep() {           // read the glass picture once and mark which pix
   }
   teaBase = { d, mask, w, h }; return true;
 }
+// Rows of the Kurdish flag printed on the glass (red, white with sun, green).
+const RIM_Y = Math.round(20 * TS), SAUCER_Y = 146 * TS, FLAG_TOP = 45 * TS, FLAG_BOT = 163 * TS, DECAL = 0.6;
+const TEA_SAMPLE_Y = Math.round(172 * TS);
+let teaFlag = true;           // the Kurdistan flag is printed solid on the glass and always stays; only the tea drains
+// Works like a real glass of tea: one liquid with a flat surface; above it clear glass, below it tea.
+// The glass gets emptier from the top down until only a little amber puddle is left at the bottom.
 function drawTea(cv, level, slosh) {
   if (!teaPrep()) return false;
-  const { d, mask, w, h } = teaBase, g = cv.getContext('2d');
+  const { d, mask, w, h } = teaBase, g = cv.getContext('2d'), S = d.data;
   if (cv.width !== w) { cv.width = w; cv.height = h; }
-  const out = g.createImageData(w, h), P = out.data; P.set(d.data);
-  const empty = level <= 0.01, ys = level >= 0.999 ? TEA_TOP - 6 : TEA_BOT - (TEA_BOT - TEA_TOP) * level;
-  for (let y = Math.floor(TEA_TOP) - 3; y <= Math.ceil(TEA_BOT); y++) {
-    const [l, r] = teaSpan(y);
+  const out = g.createImageData(w, h), P = out.data; P.set(S);
+  const ys = level >= 0.999 ? TEA_TOP - 6 : TEA_BOT - 4 - (TEA_BOT - 4 - TEA_TOP) * level;
+  const [sl, sr] = teaSpan(TEA_SAMPLE_Y);
+  for (let y = Math.floor(24 * TS); y <= Math.ceil(TEA_BOT); y++) {
+    const [l, r] = teaSpan(y), inFlagRow = y >= FLAG_TOP && y <= FLAG_BOT;
     for (let x = l; x <= r; x++) {
       const k = y * w + x; if (!mask[k]) continue;
       const i = k * 4, u = (x - l) / Math.max(1, r - l) - 0.5;
       const surf = ys + slosh * 9 * u + Math.abs(slosh) * 1.6 * Math.sin(u * 9 + slosh * 4);
-      if (empty && y >= TEA_BOT - 3) { P[i] = 140; P[i + 1] = 52; P[i + 2] = 18; continue; }   // last drop at the bottom
-      if (empty || y < surf) {                    // clear glass above the tea
-        const hl = Math.max(0, 1 - Math.abs(u + 0.34) * 6) * 0.45 + Math.max(0, 1 - Math.abs(u - 0.36) * 10) * 0.25 + Math.max(0, 1 - Math.abs(u) * 3) * 0.05;
-        P[i] = 92 + 143 * hl; P[i + 1] = 74 + 161 * hl; P[i + 2] = 62 + 173 * hl; P[i + 3] = 215;
-      } else if (y < surf + 1.4) { P[i] = Math.min(255, P[i] + 90); P[i + 1] = Math.min(255, P[i + 1] + 70); P[i + 2] = Math.min(255, P[i + 2] + 40); }
+      const puddle = y >= TEA_BOT - 3.5;          // a thin layer always left at the very bottom
+      let R, G2, B;
+      if (y >= surf || puddle) {                 // tea: same colour all the way down (taken from the tea under the flag)
+        let j = i;
+        if (inFlagRow) j = (TEA_SAMPLE_Y * w + Math.round(sl + (u + 0.5) * (sr - sl))) * 4;
+        R = S[j]; G2 = S[j + 1]; B = S[j + 2];
+        if (puddle && y < surf) { R = R * 0.55 + 230 * 0.45; G2 = G2 * 0.55 + 140 * 0.45; B = B * 0.55 + 60 * 0.45; }   // thin = lighter amber
+        else if (y < surf + 1.4) { R = Math.min(255, R + 70); G2 = Math.min(255, G2 + 55); B = Math.min(255, B + 30); }   // bright line on the surface
+        else if (y < surf + 3.2) { R *= 0.8; G2 *= 0.8; B *= 0.8; }   // thin dark edge just under it
+      } else {                                   // clear glass, like the rim at the top of the picture
+        const gx = Math.round((92 + (u + 0.5) * 146) * TS), gj = (RIM_Y * w + Math.min(w - 1, Math.max(0, gx))) * 4;
+        R = S[gj]; G2 = S[gj + 1]; B = S[gj + 2];
+        const bx = u < 0 ? Math.round(l - 3 - (x - l) * 0.35) : Math.round(r + 3 + (r - x) * 0.35), bj = (y * w + bx) * 4;
+        if (y > SAUCER_Y && bx >= 0 && bx < w && S[bj + 3] > 200) {   // the saucer shows faintly through the bottom
+          const m = Math.min(0.3, (y - SAUCER_Y) / 16); R += (S[bj] - R) * m; G2 += (S[bj + 1] - G2) * m; B += (S[bj + 2] - B) * m;
+        }
+      }
+      if (teaFlag && inFlagRow && Math.abs(u) < DECAL) {   // printed flag: see-through, so the tea line shows behind it
+        const a = Math.min(1, (DECAL - Math.abs(u)) * 40) * 0.72;
+        R += (S[i] - R) * a; G2 += (S[i + 1] - G2) * a; B += (S[i + 2] - B) * a;
+      }
+      P[i] = R; P[i + 1] = G2; P[i + 2] = B; P[i + 3] = 255;
     }
   }
   g.putImageData(out, 0, 0); return true;
