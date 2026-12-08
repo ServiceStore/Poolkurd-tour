@@ -193,6 +193,48 @@ function osc(t, type, f1, f2, dur, vol, attack = 0.002) {
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(sfxOut); o.start(t); o.stop(t + dur + 0.05);
 }
+// crowd sounds for the end of a match (made from voices and noise, no sound files)
+function crowdVoices(a, out, n, t0, mk) {
+  for (let i = 0; i < n; i++) {
+    const v = mk(i), st = t0 + v.at, o = a.createOscillator(); o.type = 'sawtooth';
+    v.pitch.forEach(([dt, f], j) => j ? o.frequency.linearRampToValueAtTime(f, st + dt) : o.frequency.setValueAtTime(f, st));
+    const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 4 + Math.random() * 3; lg.gain.value = v.pitch[0][1] * 0.025; lfo.connect(lg).connect(o.frequency);
+    const g = a.createGain(); g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(v.vol, st + 0.12); g.gain.setValueAtTime(v.vol, st + v.dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, st + v.dur);
+    o.connect(g).connect(out); o.start(st); lfo.start(st); o.stop(st + v.dur + 0.05); lfo.stop(st + v.dur + 0.05);
+  }
+}
+function vowelBus(a, f1s, f2s, vol) {   // two formant filters that can move (oo → aa → oo makes "wow")
+  const bus = a.createGain(); bus.gain.value = vol;
+  const b1 = a.createBiquadFilter(); b1.type = 'bandpass'; b1.Q.value = 2; const b2 = a.createBiquadFilter(); b2.type = 'bandpass'; b2.Q.value = 3;
+  const g2 = a.createGain(); g2.gain.value = 0.4; const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  bus.connect(b1).connect(lp); bus.connect(b2).connect(g2).connect(lp); lp.connect(sfxOut);
+  const t = a.currentTime;
+  f1s.forEach(([dt, f], j) => j ? b1.frequency.linearRampToValueAtTime(f, t + dt) : b1.frequency.setValueAtTime(f, t + dt));
+  f2s.forEach(([dt, f], j) => j ? b2.frequency.linearRampToValueAtTime(f, t + dt) : b2.frequency.setValueAtTime(f, t + dt));
+  return bus;
+}
+function booCrowd() {
+  const a = sfxBus(); if (!a) return; const t0 = a.currentTime + 0.05;
+  const bus = vowelBus(a, [[0, 380]], [[0, 820]], 0.32);
+  crowdVoices(a, bus, 16, t0, () => { const f = 95 + Math.random() * 110, dur = 1.5 + Math.random() * 0.9;
+    return { at: Math.random() * 0.45, dur, vol: 0.05 + Math.random() * 0.05, pitch: [[0, f * 1.08], [0.3, f], [dur, f * 0.82]] }; });
+  noise(t0, 2.2, 'lowpass', 500, 0.7, 0.05, 0.3);
+}
+function cheerCrowd() {
+  const a = sfxBus(); if (!a) return; const t0 = a.currentTime + 0.05;
+  // "wooow!" — many voices, the vowel opens and closes, the pitch rises then falls
+  const wow = vowelBus(a, [[0, 320], [0.35, 760], [1.0, 700], [1.5, 380]], [[0, 700], [0.35, 1250], [1.0, 1150], [1.5, 760]], 0.3);
+  crowdVoices(a, wow, 14, t0, () => { const f = 140 + Math.random() * 200, dur = 1.3 + Math.random() * 0.5;
+    return { at: Math.random() * 0.15, dur, vol: 0.04 + Math.random() * 0.04, pitch: [[0, f], [0.45, f * 1.35], [dur, f * 0.95]] }; });
+  // cheering: "heyyy" voices and a roar of the room
+  const yay = vowelBus(a, [[0, 700], [3, 650]], [[0, 1300], [3, 1200]], 0.22);
+  crowdVoices(a, yay, 10, t0 + 0.9, () => { const f = 220 + Math.random() * 260, dur = 0.6 + Math.random() * 0.8;
+    return { at: Math.random() * 1.8, dur, vol: 0.03 + Math.random() * 0.03, pitch: [[0, f], [0.15, f * 1.2], [dur, f * 1.05]] }; });
+  noise(t0 + 0.3, 3.2, 'bandpass', 900, 0.6, 0.07, 0.5);
+  // clapping: many hands, each clap a short crack of noise
+  for (let p = 0; p < 18; p++) { let t = t0 + 0.5 + Math.random() * 0.3; const gap = 0.16 + Math.random() * 0.1;
+    while (t < t0 + 3.8) { noise(t, 0.05 + Math.random() * 0.03, 'bandpass', 1100 + Math.random() * 1400, 1.2, 0.05 + Math.random() * 0.05, 0.001); t += gap * (0.85 + Math.random() * 0.3); } }
+}
 function tone(type, f1, f2, dur, vol, delay = 0) { const a = sfxBus(); if (a) osc(a.currentTime + delay, type, f1, f2, dur, vol); }
 // ----- real recorded pool sounds (built into the game below) -----
 const SND = { cue: ['cue1', 'cue2', 'cue3'], ball: ['ball1', 'ball2', 'ball3'], brk: ['break'], cushion: ['cushion1', 'cushion2'],
@@ -292,7 +334,7 @@ function sfx(kind, v = 1) {
     noise(t, 0.06, 'bandpass', 700, 1.2, 0.4 * v); osc(t, 'sine', 180, 90, 0.08, 0.2 * v);
   }
   else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.18, 0.2, i * 0.12));
-  else if (kind === 'lose') [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.22, 0.2, i * 0.15));
+  else if (kind === 'lose') booCrowd(); else if (kind === 'cheer') cheerCrowd();
   else if (kind === 'coin') tone('square', 1200, 1800, 0.08, 0.08);
 }
 
@@ -672,7 +714,7 @@ function finish(winner, reason) {
     const lv = S.level, xp = won ? 40 + G.vi * 20 : 10;
     if (won) { S.coins += G.venue.prize; S.earned += G.venue.prize; S.wins++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak); }
     else { S.losses++; S.streak = 0; }
-    addXp(xp); save();
+    addXp(xp); save(); G.lastXp = xp; G.lvlUp = S.level > lv ? S.level : 0;
     title = won ? 'You Win! 🏆' : 'You Lose';
     if (won) body += `<p><b>+¢${fmt(G.venue.prize)}</b></p>`;
     body += `<p>+${xp} XP</p>`;
@@ -680,8 +722,14 @@ function finish(winner, reason) {
   } else {
     title = `${G.players[winner].name} Wins! 🏆`;
   }
-  sfx(won ? 'win' : 'lose');
   const mode = G.mode, vi = G.vi;
+  if (mode === 'ai' || mode === 'online') {
+    sfx(won ? 'cheer' : 'lose');
+    const again = mode === 'online' ? (NET.role ? netAgain : null) : () => startMatch(mode, vi);
+    const home = mode === 'online' ? netLeave : () => showScreen('venues');
+    return setTimeout(() => resultShow(won, vi, reason, { xp: G.lastXp, prize: won ? G.venue.prize : 0, lvl: G.lvlUp, fee: VENUES[vi].fee, again, home }), 700);
+  }
+  sfx(won ? 'win' : 'lose');
   if (mode === 'online') return setTimeout(() => showModal(title, body, [
     ...(NET.role ? [{ label: `Rematch (¢${fmt(VENUES[vi].fee)})`, cls: 'green', fn: netAgain }] : []),
     { label: 'Back to Tables', cls: 'blue', fn: netLeave },
@@ -690,6 +738,177 @@ function finish(winner, reason) {
     { label: mode === 'ai' ? `Rematch (¢${fmt(VENUES[vi].fee)})` : 'Rematch', cls: 'green', fn: () => startMatch(mode, vi) },
     { label: 'Back to Tables', cls: 'blue', fn: () => showScreen('venues') },
   ]), 700);
+}
+
+
+// ====================== WIN / LOSE SCREEN ======================
+// The club's own character (pictures made by the player) is happy or sad, lifts the head and talks.
+const REACT_LINES = { win: 'پیرۆزە توانیت بیبەیتوە', lose: 'بەداخەوە، دۆرایت دەتەوێ دوبارە یاری بکەیتەوە؟' };
+const REACT = {   // 1024-pixel picture units: eyes [x, y, rx, ry]; mouth: the real mouth line traced from each picture (polynomial from xa to xb)
+  0: { id: 'osman',
+       happy: { eyes: [[430, 456, 34, 20], [594, 456, 34, 20]], mouth: { cx: 510, xa: 445, xb: 595, p: [0, 0, -0.00201161, 0.00417511, 620.688], drop: 34, chin: 130 } },
+       sad:   { eyes: [[430, 458, 34, 22], [592, 458, 34, 22]], mouth: { cx: 512, xa: 428, xb: 594, p: [1.7696e-07, -4.51544e-06, 0.00231644, 0.0133006, 615.334], drop: 30, chin: 120 } } },
+  1: { id: 'lady',
+       happy: { eyes: [[408, 432, 36, 26], [596, 432, 36, 26]], mouth: { cx: 500, xa: 396, xb: 596, p: [7.70587e-08, -2.96954e-06, -0.00449606, -0.00818189, 571.292], drop: 32, chin: 110 } },
+       sad:   { eyes: [[408, 432, 36, 28], [600, 432, 36, 28]], mouth: { cx: 500, xa: 434, xb: 562, p: [2.62733e-07, -4.27669e-06, 0.00403988, 0.0721927, 561.136], drop: 28, chin: 100 } } },
+  2: { id: 'rashid',
+       happy: { eyes: [[430, 444, 34, 20], [594, 444, 34, 20]], mouth: { cx: 510, xa: 440, xb: 585, p: [0, 0, -0.00252279, 0.00827717, 610.245], drop: 34, chin: 150 } },
+       sad:   { eyes: [[430, 452, 34, 22], [590, 452, 34, 22]], mouth: { cx: 510, xa: 446, xb: 576, p: [2.5276e-07, -2.16551e-06, 0.00268236, -0.0154091, 604.353], drop: 30, chin: 140 } } },
+};
+const reactPics = {};
+function reactPic(id, mood) {
+  const key = id + '-' + mood; if (reactPics[key]) return reactPics[key];
+  const im = new Image(); im.src = 'react-' + key + '.webp?v=1'; return (reactPics[key] = im);
+}
+Object.values(REACT).forEach(r => { reactPic(r.id, 'happy'); reactPic(r.id, 'sad'); });   // load early so the end screen is instant
+const ICON_TROPHY = `<svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset=".45" stop-color="#ffcf3a"/><stop offset="1" stop-color="#c2780c"/></linearGradient></defs>
+  <path d="M18 8h28v14c0 9-6 16-14 16S18 31 18 22z" fill="url(#tg)" stroke="#8a5207" stroke-width="2"/>
+  <path d="M18 12H9c0 9 4 14 11 15M46 12h9c0 9-4 14-11 15" fill="none" stroke="#e0a21c" stroke-width="4" stroke-linecap="round"/>
+  <path d="M28 38h8v8h-8z" fill="#d9951a"/><rect x="20" y="46" width="24" height="8" rx="2" fill="url(#tg)" stroke="#8a5207" stroke-width="2"/>
+  <path d="M32 13l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="#fff" opacity=".9"/></svg>`;
+const ICON_LOSE = `<svg viewBox="0 0 64 64"><defs><radialGradient id="eb" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#666"/><stop offset=".35" stop-color="#222"/><stop offset="1" stop-color="#000"/></radialGradient></defs>
+  <circle cx="32" cy="32" r="26" fill="url(#eb)"/><circle cx="32" cy="30" r="11" fill="#f4f4f4"/><text x="32" y="35.5" font-size="15" font-weight="900" text-anchor="middle" fill="#111" font-family="Arial">8</text>
+  <path d="M40 8l-6 12 6 5-8 11 4 6-5 14" fill="none" stroke="#ff5a5a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+const ICO_AGAIN = `<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICO_TABLES = `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9" cy="12" r="1.8" fill="currentColor"/><circle cx="14" cy="11" r="1.8" fill="currentColor"/></svg>`;
+let resFx = null;
+function resultShow(won, vi, reason, o) {
+  resultHide();
+  const r = REACT[vi] || REACT[0], mood = won ? 'happy' : 'sad', pic = reactPic(r.id, mood), cfg = r[mood];
+  const el = document.createElement('div'); el.id = 'resultScr'; el.className = won ? 'win' : 'lose';
+  el.innerHTML = `<div class="rs-box">
+    <div class="rs-rays"></div><canvas class="rs-conf"></canvas>
+    <div class="rs-char"><canvas class="rs-cv" width="560" height="560"></canvas></div>
+    <div class="rs-side">
+      <div class="rs-title"><span class="rs-ico">${won ? ICON_TROPHY : ICON_LOSE}</span><span>${won ? 'YOU WIN!' : 'YOU LOSE'}</span></div>
+      <div class="rs-bub" dir="rtl"></div>
+      <div class="rs-reason">${reason}</div>
+      <div class="rs-chips">${o.prize ? `<span class="rs-chip coin"><i></i>+${fmt(o.prize)}</span>` : ''}<span class="rs-chip xp">+${o.xp} XP</span>${o.lvl ? `<span class="rs-chip lvl">⭐ Level ${o.lvl}</span>` : ''}</div>
+      <div class="rs-btns">
+        ${o.again ? `<button class="rbtn again">${ICO_AGAIN}<span>${won ? 'Play Again' : 'Try Again'}</span><em>¢${fmt(o.fee)}</em></button>` : ''}
+        <button class="rbtn home">${ICO_TABLES}<span>Tables</span></button>
+      </div>
+    </div></div>`;
+  document.body.appendChild(el);
+  const go = fn => () => { resultHide(); fn && fn(); };
+  if (o.again) el.querySelector('.again').onclick = go(o.again);
+  el.querySelector('.home').onclick = go(o.home);
+  requestAnimationFrame(() => el.classList.add('show'));
+  // words appear one by one; the mouth opens for each syllable
+  const bub = el.querySelector('.rs-bub'), words = REACT_LINES[won ? 'win' : 'lose'].split(' '), steps = []; let t = won ? 0.75 : 1.1;
+  bub.innerHTML = words.map(w => `<span>${w}</span>`).join(' ');
+  const spans = [...bub.querySelectorAll('span')];
+  words.forEach((w, i) => {
+    const syl = Math.max(1, (w.match(/[اەێۆوییۊ]/g) || []).length);
+    steps.push({ t, span: spans[i] });
+    for (let k2 = 0; k2 < syl; k2++) { steps.push({ t, open: 0.55 + Math.random() * 0.45, dur: 0.19 }); t += 0.19; }
+    t += /[!،؟]$/.test(w) ? 0.4 : 0.07;
+  });
+  const cv = el.querySelector('.rs-cv'), N = 560, k = N / 1024;
+  const base = document.createElement('canvas'); base.width = base.height = N;
+  const face = document.createElement('canvas'); face.width = face.height = N;
+  const head = document.createElement('canvas'); head.width = head.height = N;
+  const mask = document.createElement('canvas'); mask.width = mask.height = N;
+  { const g = mask.getContext('2d'); g.translate(512 * k, 440 * k); g.scale(1, 1.15);
+    const gr = g.createRadialGradient(0, 0, 250 * k, 0, 0, 300 * k); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 300 * k, 0, 7); g.fill(); }
+  const conf = el.querySelector('.rs-conf');
+  resFx = { won, el, cv, g: cv.getContext('2d'), pic, cfg, k, N, base, face, head, mask, steps, i: 0, cur: null, end: t, t: 0, last: performance.now(),
+    nextBlink: 1.6, blinkT: undefined, ready: false, conf, cg: conf.getContext('2d'), bits: [] };
+  requestAnimationFrame(resultTick);
+}
+function resultHide() { const el = $('resultScr'); if (el) el.remove(); resFx = null; }
+function resultPrep(R) {
+  const { pic, base, N, k, cfg } = R; const bg = base.getContext('2d', { willReadFrequently: true }); bg.drawImage(pic, 0, 0, N, N);
+  R.clean = bg.getImageData(0, 0, N, N);
+  R.skin = cfg.eyes.map(([x, y, rx, ry]) => { const d = bg.getImageData(Math.round(x * k), Math.round((y + ry + 14) * k), 1, 1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; });
+  const M = cfg.mouth, lipY = X => M.p.reduce((acc, c) => acc * (X - M.cx) + c, 0);
+  M.lipY = lipY; let ymin = 1e9, ymax = 0; for (let X = M.xa; X <= M.xb; X += 2) { const y = lipY(X); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); }
+  R.mb = [Math.floor((M.xa - 4) * k), Math.floor((ymin - 3) * k), Math.ceil((M.xb - M.xa + 8) * k), Math.ceil((ymax - ymin + M.chin + M.drop + 6) * k)];
+  R.ready = true;
+}
+function resultFace(R, o, b) {
+  const { face, base, k, cfg, clean, N } = R, g = face.getContext('2d'), M = cfg.mouth;
+  g.clearRect(0, 0, N, N); g.drawImage(base, 0, 0);
+  if (o > 0.03) {
+    const [X0, Y0, w, h] = R.mb, img = g.getImageData(X0, Y0, w, h), P = img.data, C = clean.data, D = M.drop * o;
+    const mid = (M.xa + M.xb) / 2, half = (M.xb - M.xa) / 2, nT = 6;
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const X = (X0 + px) / k, Y = (Y0 + py) / k, u = (X - mid) / half; if (Math.abs(u) >= 1) continue;
+      const L = M.lipY(X); if (Y < L) continue;
+      const hv = (1 - u * u) ** 1.1, gap = D * hv, v = Math.max(0, 1 - (Y - L) / M.chin);
+      let ys = Y - gap * Math.min(1, v * 1.5); if (ys < L) ys = L;
+      const sy = Math.min(N - 1, Math.round(ys * k)), n = (py * w + px) * 4, si = (sy * N + X0 + px) * 4;
+      for (let c = 0; c < 4; c++) P[n + c] = C[si + c];
+      const ins = gap - (Y - L);
+      if (ins > 0 && gap > 1.5) {
+        const t = (Y - L) / gap, au = Math.abs(u);
+        let col = [70 + 30 * t, 18 + 10 * t, 16 + 8 * t];                                   // dark inside of the mouth
+        const tg = Math.max(0, 1 - ((u / 0.6) ** 2 + ((t - 1) / 0.45) ** 2));            // tongue
+        col = col.map((cc, i) => cc + ([178, 82, 76][i] - cc) * Math.min(1, tg * 3));
+        // upper teeth: a white row under the upper lip, each tooth a little rounded at the bottom
+        const tw = 2 / nT, tu = ((u + 1) / tw) % 1, edge = 0.34 + 0.05 * Math.sqrt(Math.max(0, 1 - (2 * tu - 1) ** 2)) - 0.04 * au;
+        if (au < 0.86 && t < edge) {
+          const sh = t < 0.07 ? 0.78 : 1, gapLine = tu < 0.06 || tu > 0.94 ? 0.82 : 1, side = 1 - 0.25 * au * au;
+          col = [244, 240, 230].map(cc => cc * sh * gapLine * side);
+        }
+        // lower teeth, only a little of them shows
+        if (au < 0.6 && t > 0.84 && gap > 6) col = [226, 218, 205].map(cc => cc * (1 - 0.3 * au));
+        const a = Math.min(1, ins * k * 1.3, (1 - au) * 8);
+        for (let c = 0; c < 3; c++) P[n + c] = P[n + c] * (1 - a) + col[c] * a; P[n + 3] = 255;
+      }
+    }
+    g.putImageData(img, X0, Y0);
+  }
+  if (b > 0.03) cfg.eyes.forEach(([ex, ey, rx, ry], i) => {
+    g.save(); g.beginPath(); g.ellipse(ex * k, ey * k, rx * k, ry * k, 0, 0, 7); g.clip();
+    const top = (ey - ry) * k, lid = top + 2 * ry * k * b; g.fillStyle = R.skin[i]; g.fillRect((ex - rx) * k, top - 2, 2 * rx * k, lid - top + 2); g.restore();
+    g.strokeStyle = '#4a2a18'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
+    g.ellipse(ex * k, Math.min(lid, (ey + ry * 0.5) * k), rx * k * 0.92, ry * k * 0.35 * b, 0, 0, Math.PI); g.stroke();
+  });
+}
+function resultTick(now) {
+  const R = resFx; if (!R) return;
+  const dt = Math.min(0.05, (now - R.last) / 1000); R.last = now;
+  if (!R.ready) { if (R.pic.complete && R.pic.naturalWidth) resultPrep(R); else return requestAnimationFrame(resultTick); }
+  R.t += dt; const t = R.t;
+  while (R.i < R.steps.length && R.steps[R.i].t <= t) { const st = R.steps[R.i++]; if (st.span) { R.el.querySelector('.rs-bub').classList.add('show'); st.span.classList.add('on'); } else R.cur = st; }
+  let o = 0; if (R.cur) { const u = (t - R.cur.t) / R.cur.dur; if (u < 1) o = Math.sin(Math.PI * u) * R.cur.open; }
+  R.nextBlink -= dt; if (R.nextBlink <= 0) { R.blinkT = 0; R.nextBlink = (R.won ? 2.2 : 3) + Math.random() * 2.5; }
+  let b = 0; if (R.blinkT !== undefined) { R.blinkT += dt; const bt = R.blinkT, sl = R.won ? 1 : 1.6;
+    b = bt < 0.07 * sl ? bt / (0.07 * sl) : bt < 0.12 * sl ? 1 : bt < 0.24 * sl ? 1 - (bt - 0.12 * sl) / (0.12 * sl) : 0; if (bt >= 0.24 * sl) R.blinkT = undefined; }
+  resultFace(R, o, b);
+  // the head: sad — low at first, lifts while talking, sinks again; happy — lifts up proudly and nods along
+  const e = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  let lift, rot;
+  if (R.won) { lift = 0.8 * e((t - 0.25) / 0.45) + (t > 0.7 && t < R.end + 0.3 ? 0.35 * Math.sin((t - 0.7) * 7) : 0) * e((t - 0.7) / 0.3); rot = 0.02 * Math.sin(t * 2.2); }
+  else { lift = -0.5 + 1.4 * e((t - 0.5) / 0.6) - 0.9 * e((t - R.end - 0.2) / 1.0); rot = -lift * 0.02; }
+  const { g, N, k } = R, dy = -lift * 14 * k, px = 512 * k, py = 760 * k;
+  const hg = R.head.getContext('2d');
+  hg.globalCompositeOperation = 'source-over'; hg.clearRect(0, 0, N, N);
+  hg.drawImage(R.face, 0, 0); hg.globalCompositeOperation = 'destination-in'; hg.drawImage(R.mask, 0, 0);
+  g.clearRect(0, 0, N, N); g.drawImage(R.face, 0, 0);                       // body (and the still head under it)
+  g.save(); g.translate(px, py + dy); g.rotate(rot - lift * 0.015); g.translate(-px, -py); g.drawImage(R.head, 0, 0); g.restore();   // the moving head on top
+  if (R.won) resultConfetti(R, dt);
+  requestAnimationFrame(resultTick);
+}
+function resultConfetti(R, dt) {
+  const c = R.conf, W = c.clientWidth, H = c.clientHeight; if (!W) return;
+  if (c.width !== W * 2) { c.width = W * 2; c.height = H * 2; }
+  const g = R.cg; g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
+  if (!R.lights) R.lights = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 7, v: 8 + Math.random() * 18, ph: Math.random() * 6 }));
+  R.lights.forEach(l => { l.y -= l.v * dt; if (l.y < -10) { l.y = H + 10; l.x = Math.random() * W; }
+    const a = 0.25 + 0.25 * Math.sin(R.t * 2 + l.ph), gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r * 2);
+    gr.addColorStop(0, `rgba(255,226,140,${a})`); gr.addColorStop(1, 'rgba(255,200,90,0)'); g.fillStyle = gr; g.beginPath(); g.arc(l.x, l.y, l.r * 2, 0, 7); g.fill(); });
+  for (let i = 0; i < 5; i++) {   // twinkling stars
+    const tw = Math.max(0, Math.sin(R.t * 3 + i * 1.7)), x = ((i * 137) % 100) / 100 * W, y = ((i * 71) % 60) / 100 * H + 10;
+    if (tw > 0.2) { g.save(); g.translate(x, y); g.rotate(R.t * 0.5); g.fillStyle = `rgba(255,240,200,${tw})`; g.beginPath();
+      for (let k = 0; k < 8; k++) { const r = k % 2 ? 1.5 : 7 * tw; g.lineTo(Math.cos(k * Math.PI / 4) * r, Math.sin(k * Math.PI / 4) * r); } g.fill(); g.restore(); }
+  }
+  const cols = ['#ed2024', '#ffffff', '#278e43', '#febd11', '#febd11'];
+  if (R.t < 1.2) for (let i = 0; i < 2; i++) R.bits.push({ x: W * (0.1 + Math.random() * 0.8), y: -10, vx: (Math.random() - 0.5) * 50, vy: 70 + Math.random() * 60, r: Math.random() * 6, vr: (Math.random() - 0.5) * 8, w: 5 + Math.random() * 4, c: cols[(Math.random() * 5) | 0] });
+  R.bits = R.bits.filter(p => p.y < H + 20);
+  R.bits.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+    g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.abs(Math.cos(p.r * 1.7)) * 0.9 + 0.1); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.w / 3, p.w, p.w * 0.66); g.restore(); });
 }
 
 // ====================== AI ======================
@@ -2532,7 +2751,7 @@ function showModal(title, body, buttons) {
 const hideModal = () => $('modal').classList.remove('show');
 
 function showScreen(name) {
-  screen = name;
+  screen = name; if (name !== 'game') resultHide();
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === name));
   if (name === 'menu' || name === 'home' || name === 'venues') { renderMenu(); }
   else requestAnimationFrame(resize);

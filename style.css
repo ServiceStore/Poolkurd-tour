@@ -623,3 +623,51 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .gx-buy { background: linear-gradient(#ffd76a, #c8921e); color: #3a2400; }
 .gx-sell { background: linear-gradient(#6ad057, #2f8a22); }
 .gold-x .btn:disabled { opacity: .45; }
+
+/* ===== win / lose screen ===== */
+#resultScr { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: #000a; opacity: 0; transition: opacity .3s; padding: 10px; }
+#resultScr.show { opacity: 1; }
+#resultScr .rs-box { position: relative; width: min(96vw, 720px); height: min(90vh, 360px); border-radius: 22px; overflow: hidden; display: flex; align-items: stretch;
+  transform: scale(.85) translateY(20px); transition: transform .45s cubic-bezier(.2,1.5,.4,1); }
+#resultScr.show .rs-box { transform: none; }
+#resultScr.win .rs-box { background: radial-gradient(ellipse at 24% 115%, #b0412e 0%, #6a1f3e 32%, #2c0f33 62%, #14081d 100%); box-shadow: 0 0 0 3px #f6c94a, 0 0 0 6px #6a3d0a, 0 0 46px #f6c94a55, 0 20px 50px #000c; }
+#resultScr.lose .rs-box { background: radial-gradient(circle at 28% 60%, #34405a 0%, #1b2233 50%, #0d111b 100%); box-shadow: 0 0 0 3px #7d8aa6, 0 20px 50px #000c; }
+.rs-rays { position: absolute; left: 30%; top: 58%; width: 900px; height: 900px; margin: -450px 0 0 -450px; pointer-events: none; }
+#resultScr.win .rs-rays { left: 22%; top: 0; width: 70%; height: 100%; margin: 0 0 0 -35%; transform-origin: 50% 0;
+  background: linear-gradient(180deg, #ffe7a0aa, #ffd36a33 55%, transparent 92%); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); filter: blur(6px); animation: rsSway 6s ease-in-out infinite; }
+@keyframes rsSway { 0%, 100% { transform: rotate(-3deg); opacity: .85; } 50% { transform: rotate(3deg); opacity: 1; } }
+#resultScr.win .rs-char::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: -30px; height: 70px; border-radius: 50%; background: radial-gradient(ellipse, #ffd36a66, transparent 70%); z-index: -1; }
+#resultScr.lose .rs-rays { background: radial-gradient(circle, #8fa6d633 0, transparent 40%); }
+@keyframes rsSpin { to { transform: rotate(360deg); } }
+.rs-conf { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.rs-char { position: relative; flex: 0 0 44%; display: flex; align-items: flex-end; justify-content: center; z-index: 0; }
+.rs-cv { height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: bottom; display: block; filter: drop-shadow(0 6px 14px #000a); }
+#resultScr.lose .rs-cv { filter: drop-shadow(0 6px 14px #000a) saturate(.85); }
+.rs-side { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 14px 18px 14px 6px; text-align: center; }
+.rs-title { display: flex; align-items: center; gap: 10px; font: 900 34px/1 system-ui, sans-serif; letter-spacing: 1px; }
+.rs-ico svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 3px 4px #0008); }
+#resultScr.win .rs-title span:last-child { background: linear-gradient(#fff6c0, #ffd23f 50%, #e39a12); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 #7a4a06); }
+#resultScr.lose .rs-title span:last-child { background: linear-gradient(#f2f4f8, #aeb7c8 55%, #7f8aa0); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 #1a2030); }
+#resultScr.win .rs-ico { animation: rsBounce 1.2s ease-in-out infinite; }
+@keyframes rsBounce { 50% { transform: translateY(-5px) rotate(-6deg); } }
+.rs-bub { position: relative; align-self: stretch; margin-left: 12px; background: #fffdf5; color: #2a1a10; border-radius: 16px; padding: 7px 14px; text-align: right;
+  font: 700 19px/1.5 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, sans-serif; box-shadow: 0 4px 10px #0007; opacity: 0; transform: scale(.8); transform-origin: left center; transition: opacity .2s, transform .25s; }
+.rs-bub::before { content: ''; position: absolute; left: -13px; top: 50%; margin-top: -10px; border: 10px solid transparent; border-right: 14px solid #fffdf5; border-left: 0; }
+.rs-bub.show { opacity: 1; transform: none; }
+.rs-bub span { opacity: 0; transition: opacity .15s; } .rs-bub span.on { opacity: 1; }
+.rs-reason { color: #dfe6f0; font-size: 14px; opacity: .85; }
+.rs-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.rs-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 800 15px/1.2 system-ui, sans-serif; background: #0006; box-shadow: inset 0 0 0 1px #ffffff26; color: #fff; }
+.rs-chip.coin { color: #ffe27a; } .rs-chip.coin i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #9fd0ff, #1f6fe0 60%, #0b3f8f); box-shadow: 0 0 0 2px #fff inset; }
+.rs-chip.xp { color: #b9f3c6; } .rs-chip.lvl { color: #ffd23f; }
+.rs-btns { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
+.rbtn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; border: 0; border-radius: 14px; color: #fff; cursor: pointer;
+  font: 800 17px/1 system-ui, sans-serif; text-shadow: 0 1px 0 #0006; transition: transform .1s; }
+.rbtn:active { transform: translateY(3px); }
+.rbtn svg { width: 22px; height: 22px; }
+.rbtn em { font-style: normal; font-size: 13px; padding: 3px 8px; border-radius: 999px; background: #0003; }
+#resultScr.win .rbtn.again { background: linear-gradient(#7cf08a, #2fb34a 55%, #1f8a35); box-shadow: 0 4px 0 #156428, 0 8px 18px #0007; }
+#resultScr.lose .rbtn.again { background: linear-gradient(#ffc56b, #f5862a 55%, #d0621a); box-shadow: 0 4px 0 #8f3f0c, 0 8px 18px #0007; animation: rsPulse 1.6s ease-in-out infinite 2s; }
+@keyframes rsPulse { 50% { transform: scale(1.06); } }
+.rbtn.home { background: linear-gradient(#5d6878, #3a4250 60%, #2c333e); box-shadow: 0 4px 0 #1b2027, 0 8px 18px #0007; }
+@media (max-height: 340px) { #resultScr .rs-box { height: 92vh; } .rs-title { font-size: 26px; } .rs-ico svg { width: 36px; height: 36px; } .rbtn { height: 40px; font-size: 15px; } .rs-bub { font-size: 16px; } }
