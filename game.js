@@ -3246,6 +3246,15 @@ function adminAsk() {
     dots();
   };
 }
+// ...or press and hold your level (the star with your level number) for 8 seconds, on the home screen,
+// the table screen or the menu. Nothing shows while you hold, so nobody can tell it is there.
+document.querySelectorAll('.top-chips .tchip:first-child, .statbar .stat.level').forEach(el => {
+  let t = null; const stop = () => { clearTimeout(t); t = null; };
+  el.classList.add('adm-hold');
+  el.addEventListener('pointerdown', () => { stop(); if (!ADMIN_ON) t = setTimeout(() => { t = null; adminAsk(); }, 8000); });
+  ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, stop));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+});
 if (ADMIN_ON) {
   $('adminCard').hidden = false; document.querySelectorAll('.admin-chip').forEach(e => { e.hidden = false; });
   const tp = $('admTime');
