@@ -108,11 +108,17 @@ const CLOTHS = [
 ];
 
 // ====================== SAVE DATA ======================
-const SAVE_KEY = 'poolkurdTourSave';
+// The owner's hidden admin account lives in its own save, so the normal account is never touched.
+const ADMIN_ON = (() => { try { return localStorage.getItem('pkt_admin') === '1'; } catch (e) { return false; } })();
+const SAVE_KEY = ADMIN_ON ? 'poolkurdTourAdmin' : 'poolkurdTourSave';
 const DEFAULT_SAVE = { photo: null, name: 'Player', coins: 500, xp: 0, level: 1, wins: 0, losses: 0, streak: 0, bestStreak: 0, earned: 0,
   cues: ['oak'], cloths: ['green'], cue: 'oak', cloth: 'green', woods: ['oak'], wood: 'oak', logos: ['none'], logo: 'none', muted: false, music: true, song: 'all', venue: 0 };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULT_SAVE));
 let S = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return fresh(); } })();
+if (ADMIN_ON) {          // admin: every table, cue, wood and logo, and coins that never run out
+  Object.assign(S, { name: S.name === 'Player' ? 'Admin' : S.name, level: Math.max(S.level, 99), coins: Math.max(S.coins, 1e6),
+    cues: CUES.map(c => c.id), woods: WOODS.map(w => w.id), logos: LOGOS.map(l => l.id), cloths: CLOTHS.map(c => c.id) });
+}
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
 const xpNeeded = lv => 100 + (lv - 1) * 75;
 function addXp(n) { S.xp += n; while (S.xp >= xpNeeded(S.level)) { S.xp -= xpNeeded(S.level); S.level++; } }
@@ -1816,7 +1822,7 @@ function teaUpdate(dt) {
 // Positions below are in each picture's own design units (Osman's card is 704 wide, Saywan's 1254 wide).
 const CAFE_GREET = { morning: 'بەیانیت باش!', afternoon: 'نیوەڕۆت باش!', evening: 'ئێوارەت باش!', night: 'سلاو، شەوباش!' };
 const CAFE_ASK = 'دەتەوێ یاری بکەی؟';
-const dayPeriod = (d = new Date()) => { const h = d.getHours(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night'; };
+const dayPeriod = (d = new Date()) => { const o = ADMIN_ON && localStorage.getItem('pkt_time'); if (o) return o; const h = d.getHours(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night'; };
 const SCENE_CFG = [
   { vi: 0, dw: 704,
     light: { lamp: [30, 100], ball: [559, 620, 28], side: [704, 0],
@@ -3211,6 +3217,44 @@ $('homeRules').onclick = showRules;
 function renderHomeMusic() { $('homeMusic').classList.toggle('off', !S.music); $('homeMusicTxt').textContent = S.music ? 'Music on' : 'Music off'; }
 $('homeMusic').onclick = () => { audio(); S.music = !S.music; save(); if (!S.music && previewing) { previewing = false; musicStopNow(0.3); } renderSettings(); renderHomeMusic(); };
 renderHomeMusic();
+// ----- admin: press and hold the word "Tour" in the home-screen logo for 3 seconds, then enter the code.
+// Nothing about admin is shown anywhere unless you are in the admin account.
+const ADMIN_PIN_HASH = 'b8448b7263dd7a13ca93b79781afef4a5e5387b99583c59abd441bbb08115978';
+{
+  const tour = document.querySelector('#home .kp-logo .k2'); let holdT = null;
+  const stop = () => { clearTimeout(holdT); holdT = null; };
+  tour.addEventListener('pointerdown', () => { stop(); if (!ADMIN_ON) holdT = setTimeout(() => { holdT = null; adminAsk(); }, 3000); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => tour.addEventListener(ev, stop));
+  tour.addEventListener('contextmenu', e => e.preventDefault());
+}
+async function adminHash(pin) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('pkt-admin:' + pin));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function adminAsk() {
+  let pin = '';
+  showModal('Admin', `<div class="adm-dots" id="admDots"></div><div class="adm-keys" id="admKeys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>`, [{ label: 'Cancel' }]);
+  const dots = () => { $('admDots').textContent = pin ? '●'.repeat(pin.length) : 'Enter your code'; };
+  dots();
+  $('admKeys').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
+    if (k === '⌫') pin = pin.slice(0, -1);
+    else if (k === '✓') {
+      if (pin && await adminHash(pin) === ADMIN_PIN_HASH) { hideModal(); localStorage.setItem('pkt_admin', '1'); location.reload(); return; }
+      pin = ''; $('admDots').textContent = 'Wrong code'; return;
+    } else if (pin.length < 8) pin += k;
+    dots();
+  };
+}
+if (ADMIN_ON) {
+  $('adminCard').hidden = false; document.querySelectorAll('.admin-chip').forEach(e => { e.hidden = false; });
+  const tp = $('admTime');
+  const renderT = () => tp.querySelectorAll('button').forEach(b => b.classList.toggle('on', (localStorage.getItem('pkt_time') || '') === b.dataset.t));
+  tp.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) localStorage.setItem('pkt_time', b.dataset.t); else localStorage.removeItem('pkt_time'); renderT(); };
+  renderT();
+  $('admLeave').onclick = () => showModal('Leave admin', '<p>Go back to your normal account? Your admin account stays saved for next time.</p>',
+    [{ label: 'Cancel' }, { label: 'Leave admin', cls: 'red', fn: () => { localStorage.removeItem('pkt_admin'); location.reload(); } }]);
+}
 // Phones: go full screen and stay sideways after the first tap (Android/Chrome).
 // iPhone Safari does not allow this; there "Add to Home Screen" opens it full screen.
 document.addEventListener('pointerdown', () => {

@@ -588,3 +588,20 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .chat-form { display: flex; gap: 6px; align-items: center; }
 .chat-form input { flex: 1; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid #c8a060; padding: 0 10px;
   font-size: 16px; background: #fffaf0; color: #222; }
+
+/* admin (owner's test account) */
+#home .kp-logo .k2 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.admin-card { background: linear-gradient(#5a4210, #2e2006); border: 2px solid #e0b040; border-radius: 14px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; color: #fff3dd; }
+.admin-card[hidden], .admin-chip[hidden] { display: none; }
+.admin-card b { color: #ffd76a; font-size: 16px; margin-right: 8px; }
+.admin-card small { opacity: .85; }
+.adm-lbl { font-size: 13px; opacity: .9; }
+.adm-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-pills button { padding: 6px 12px; border-radius: 16px; border: 1px solid #e0b040; background: #0006; color: #fff; font-weight: bold; font-size: 13px; }
+.adm-pills button.on { background: linear-gradient(#ffd76a, #c8921e); color: #3a2400; }
+.admin-chip { background: linear-gradient(#ffd76a, #c8921e) !important; color: #3a2400 !important; font-weight: bold; padding: 0 12px; }
+.adm-dots { font-size: 20px; letter-spacing: 6px; min-height: 30px; text-align: center; color: #ffd76a; font-weight: bold; }
+.adm-keys { display: grid; grid-template-columns: repeat(3, 62px); gap: 6px; justify-content: center; }
+.adm-keys button { height: 40px; border-radius: 12px; border: 1px solid #c8a060; background: #fff3dd; color: #3a2210; font-size: 19px; font-weight: bold; }
+.adm-keys button:active { transform: translateY(1px); }
