@@ -405,3 +405,6 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .obub span.on { opacity: 1; }
 .obub:after { content: ''; position: absolute; right: -18px; top: 26%; border: 11px solid transparent; border-left: 18px solid #3a2414; border-right: 0; }
 .obub:before { content: ''; position: absolute; right: -13px; top: calc(26% + 2px); border: 9px solid transparent; border-left: 15px solid #fffdf5; border-right: 0; z-index: 1; }
+.obub.down { transform-origin: 30% 100%; }
+.obub.down:after { right: auto; left: 30%; top: 100%; border: 11px solid transparent; border-top: 18px solid #3a2414; border-bottom: 0; }
+.obub.down:before { right: auto; left: calc(30% + 2px); top: calc(100% - 1px); border: 9px solid transparent; border-top: 15px solid #fffdf5; border-bottom: 0; }
