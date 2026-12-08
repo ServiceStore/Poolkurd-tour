@@ -512,6 +512,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 #menu #shopCues { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 #menu .cue-card { position: relative; width: 100%; aspect-ratio: 300 / 210; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px #000a, inset 0 0 0 1px #ffffff22; }
 #menu .cue-card img { width: 100%; height: 100%; display: block; }
+#menu .cue-card canvas.flagwave { width: 100%; height: 100%; display: block; }
 #menu .cstats { position: absolute; right: 6px; bottom: 6px; display: flex; flex-direction: column; gap: 3px; padding: 5px 6px; border-radius: 8px; background: #000a; }
 #menu .cstats span { display: flex; align-items: center; gap: 2px; }
 #menu .cstats b, #menu .cstats u { width: 7px; height: 7px; border-radius: 2px; background: linear-gradient(#ffe27a, #e3a21d); }
@@ -608,3 +609,17 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 #splash .l3 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .adm-hold { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 #statsGrid [data-ic="🔥"] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+
+/* gold coins */
+.badge.g { background: radial-gradient(circle at 35% 30%, #fff6b8, #f4c21c 45%, #b07a06); color: #6a4300; border: 2px solid #ffe680;
+  box-sizing: border-box; text-shadow: 0 1px 0 #fff4; }
+.gold-x { display: flex; align-items: center; gap: 10px; width: min(560px, 100%); margin: 6px auto 4px; padding: 10px 12px; border-radius: 14px;
+  background: linear-gradient(#5a4210, #2e2006); border: 2px solid #e0b040; box-shadow: 0 4px 10px #0007; color: #fff3dd; }
+.gold-x .gx-coin .badge { width: 40px; height: 40px; font-size: 20px; }
+.gold-x .gx-txt { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.gold-x .gx-txt b { color: #ffd76a; font-size: 16px; }
+.gold-x .gx-txt small { opacity: .9; }
+.gold-x .btn small { display: block; font-size: 11px; font-weight: normal; }
+.gx-buy { background: linear-gradient(#ffd76a, #c8921e); color: #3a2400; }
+.gx-sell { background: linear-gradient(#6ad057, #2f8a22); }
+.gold-x .btn:disabled { opacity: .45; }
