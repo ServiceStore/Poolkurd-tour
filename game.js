@@ -2082,7 +2082,15 @@ $('resetBtn').onclick = () => showModal('Reset progress?', '<p>All coins, levels
   { label: 'Reset', cls: 'red', fn: () => { S = fresh(); save(); renderMenu(); } },
 ]);
 
-window.addEventListener('resize', () => { if (screen === 'game') { resize(); cues.forEach(pc => pc.shown = -1); } });
+const relayout = () => { if (screen === 'game') { resize(); cues.forEach(pc => pc.shown = -1); } };
+window.addEventListener('resize', relayout);
+// coming back from the home screen / another app: phones can report a stale size for a moment, so measure again a few times
+const relayoutSoon = () => [0, 150, 500, 1200].forEach(t => setTimeout(relayout, t));
+window.addEventListener('orientationchange', relayoutSoon);
+window.addEventListener('pageshow', relayoutSoon);
+window.addEventListener('focus', relayoutSoon);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) relayoutSoon(); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
 if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') resize(); }).observe($('canvasWrap'));
 renderMenu();
 requestAnimationFrame(frame);
