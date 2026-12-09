@@ -221,6 +221,32 @@ function vowelBus(a, f1s, f2s, vol) {   // two formant filters that can move (oo
   f2s.forEach(([dt, f], j) => j ? b2.frequency.linearRampToValueAtTime(f, t + dt) : b2.frequency.setValueAtTime(f, t + dt));
   return bus;
 }
+// a crowd shouting "woooo!": many soft voices sung through the "oo" mouth shape, in a room with echo
+function wooCrowd(a, t0) {
+  const len = a.sampleRate * 1.6, ir = a.createBuffer(2, len, a.sampleRate);   // the room: a soft, short echo
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+  const room = a.createConvolver(); room.buffer = ir; const wet = a.createGain(); wet.gain.value = 0.35; room.connect(wet).connect(sfxOut);
+  const out = a.createGain(); out.gain.value = 0.55; out.connect(sfxOut); out.connect(room);
+  // the mouth: "w" opens into a long "ooo"
+  const f1 = a.createBiquadFilter(), f2 = a.createBiquadFilter(), g2 = a.createGain(); f1.type = f2.type = 'bandpass'; f1.Q.value = 4; f2.Q.value = 5; g2.gain.value = 0.5;
+  f1.frequency.setValueAtTime(260, t0); f1.frequency.linearRampToValueAtTime(400, t0 + 0.25); f1.frequency.setValueAtTime(400, t0 + 1.3); f1.frequency.linearRampToValueAtTime(330, t0 + 2);
+  f2.frequency.setValueAtTime(620, t0); f2.frequency.linearRampToValueAtTime(880, t0 + 0.25); f2.frequency.setValueAtTime(880, t0 + 1.3); f2.frequency.linearRampToValueAtTime(700, t0 + 2);
+  const soft = a.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1100;
+  soft.connect(f1).connect(out); soft.connect(f2).connect(g2).connect(out);
+  for (let i = 0; i < 34; i++) {   // each voice: its own pitch, starts a little early or late, rises "wOOo" and falls at the end
+    const st = t0 + Math.random() * 0.22, dur = 1.2 + Math.random() * 0.6, f = i % 3 ? 150 + Math.random() * 120 : 240 + Math.random() * 160;
+    const o = a.createOscillator(); o.type = 'sawtooth'; o.detune.value = (Math.random() - 0.5) * 40;
+    o.frequency.setValueAtTime(f * 0.85, st); o.frequency.linearRampToValueAtTime(f * 1.18, st + 0.35); o.frequency.linearRampToValueAtTime(f * 1.12, st + dur * 0.7); o.frequency.linearRampToValueAtTime(f * 0.8, st + dur);
+    const vib = a.createOscillator(), vg = a.createGain(); vib.frequency.value = 4.5 + Math.random() * 2; vg.gain.value = f * 0.018; vib.connect(vg).connect(o.frequency);
+    const g = a.createGain(), v = 0.018 + Math.random() * 0.014;
+    g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(v, st + 0.18); g.gain.setValueAtTime(v, st + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+    o.connect(g).connect(soft); o.start(st); vib.start(st); o.stop(st + dur + 0.05); vib.stop(st + dur + 0.05);
+  }
+  // breath of the crowd through the same "oo"
+  const src = a.createBufferSource(); src.buffer = noiseBuf; src.loop = true; const ng = a.createGain();
+  ng.gain.setValueAtTime(0.0001, t0); ng.gain.linearRampToValueAtTime(0.16, t0 + 0.3); ng.gain.setValueAtTime(0.16, t0 + 1.1); ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 2);
+  src.connect(ng).connect(f1); src.start(t0); src.stop(t0 + 2.1);
+}
 function booCrowd() {
   const a = sfxBus(); if (!a) return; const t0 = a.currentTime + 0.05;
   const bus = vowelBus(a, [[0, 380]], [[0, 820]], 0.32);
@@ -230,12 +256,13 @@ function booCrowd() {
 }
 function cheerCrowd() {
   const a = sfxBus(); if (!a) return; const t0 = a.currentTime + 0.05;
-  // the room cheers: a soft roar that swells and fades (no voices)
-  noise(t0, 3.4, 'bandpass', 650, 0.5, 0.07, 0.35);
-  noise(t0 + 0.1, 2.8, 'bandpass', 1500, 0.7, 0.04, 0.3);
+  wooCrowd(a, t0);
+  // the room cheers: a soft roar that swells and fades
+  noise(t0 + 0.6, 3.4, 'bandpass', 650, 0.5, 0.07, 0.35);
+  noise(t0 + 0.7, 2.8, 'bandpass', 1500, 0.7, 0.04, 0.3);
   // clapping: many hands, each clap a short crack of noise; the clapping slowly dies down
-  for (let p = 0; p < 18; p++) { let t = t0 + 0.15 + Math.random() * 0.3; const gap = 0.16 + Math.random() * 0.1;
-    while (t < t0 + 3.6) { const fade = 1 - Math.max(0, t - t0 - 2.2) / 1.6;
+  for (let p = 0; p < 18; p++) { let t = t0 + 0.7 + Math.random() * 0.3; const gap = 0.16 + Math.random() * 0.1;
+    while (t < t0 + 4.2) { const fade = 1 - Math.max(0, t - t0 - 2.8) / 1.6;
       noise(t, 0.05 + Math.random() * 0.03, 'bandpass', 1100 + Math.random() * 1400, 1.2, (0.06 + Math.random() * 0.06) * fade, 0.001); t += gap * (0.85 + Math.random() * 0.3); } }
 }
 function tone(type, f1, f2, dur, vol, delay = 0) { const a = sfxBus(); if (a) osc(a.currentTime + delay, type, f1, f2, dur, vol); }
@@ -747,7 +774,7 @@ function finish(winner, reason) {
 
 // ====================== WIN / LOSE SCREEN ======================
 // The club's own character (pictures made by the player) is happy or sad, lifts the head and talks.
-const REACT_LINES = { win: 'پیرۆزە توانیت بیبەیتوە', lose: 'بەداخەوە، دۆرایت دەتەوێ دوبارە یاری بکەیتەوە؟' };
+const REACT_LINES = { win: 'پیرۆزە، توانیت بیبیتەوە دەتەوێ یاریە تر بکەیتەوە؟', lose: 'بەداخەوە، دۆرایت دەتەوێ دوبارە یاری بکەیتەوە؟' };
 const REACT = {   // 1024-pixel picture units: eyes [x, y, rx, ry]; mouth: the real mouth line traced from each picture (polynomial from xa to xb)
   0: { id: 'osman',
        happy: { eyes: [[430, 456, 34, 20], [594, 456, 34, 20]], mouth: { cx: 510, xa: 445, xb: 595, p: [0, 0, -0.00201161, 0.00417511, 620.688], drop: 34, chin: 130 } },
