@@ -230,18 +230,13 @@ function booCrowd() {
 }
 function cheerCrowd() {
   const a = sfxBus(); if (!a) return; const t0 = a.currentTime + 0.05;
-  // "wooow!" — many voices, the vowel opens and closes, the pitch rises then falls
-  const wow = vowelBus(a, [[0, 320], [0.35, 760], [1.0, 700], [1.5, 380]], [[0, 700], [0.35, 1250], [1.0, 1150], [1.5, 760]], 0.3);
-  crowdVoices(a, wow, 14, t0, () => { const f = 140 + Math.random() * 200, dur = 1.3 + Math.random() * 0.5;
-    return { at: Math.random() * 0.15, dur, vol: 0.04 + Math.random() * 0.04, pitch: [[0, f], [0.45, f * 1.35], [dur, f * 0.95]] }; });
-  // cheering: "heyyy" voices and a roar of the room
-  const yay = vowelBus(a, [[0, 700], [3, 650]], [[0, 1300], [3, 1200]], 0.22);
-  crowdVoices(a, yay, 10, t0 + 0.9, () => { const f = 220 + Math.random() * 260, dur = 0.6 + Math.random() * 0.8;
-    return { at: Math.random() * 1.8, dur, vol: 0.03 + Math.random() * 0.03, pitch: [[0, f], [0.15, f * 1.2], [dur, f * 1.05]] }; });
-  noise(t0 + 0.3, 3.2, 'bandpass', 900, 0.6, 0.07, 0.5);
-  // clapping: many hands, each clap a short crack of noise
-  for (let p = 0; p < 18; p++) { let t = t0 + 0.5 + Math.random() * 0.3; const gap = 0.16 + Math.random() * 0.1;
-    while (t < t0 + 3.8) { noise(t, 0.05 + Math.random() * 0.03, 'bandpass', 1100 + Math.random() * 1400, 1.2, 0.05 + Math.random() * 0.05, 0.001); t += gap * (0.85 + Math.random() * 0.3); } }
+  // the room cheers: a soft roar that swells and fades (no voices)
+  noise(t0, 3.4, 'bandpass', 650, 0.5, 0.07, 0.35);
+  noise(t0 + 0.1, 2.8, 'bandpass', 1500, 0.7, 0.04, 0.3);
+  // clapping: many hands, each clap a short crack of noise; the clapping slowly dies down
+  for (let p = 0; p < 18; p++) { let t = t0 + 0.15 + Math.random() * 0.3; const gap = 0.16 + Math.random() * 0.1;
+    while (t < t0 + 3.6) { const fade = 1 - Math.max(0, t - t0 - 2.2) / 1.6;
+      noise(t, 0.05 + Math.random() * 0.03, 'bandpass', 1100 + Math.random() * 1400, 1.2, (0.06 + Math.random() * 0.06) * fade, 0.001); t += gap * (0.85 + Math.random() * 0.3); } }
 }
 function tone(type, f1, f2, dur, vol, delay = 0) { const a = sfxBus(); if (a) osc(a.currentTime + delay, type, f1, f2, dur, vol); }
 // ----- real recorded pool sounds (built into the game below) -----
@@ -824,7 +819,9 @@ function resultShow(won, vi, reason, o) {
   resFx = { won, el, cv, g: cv.getContext('2d'), pic, cfg, k, N, base, face, head, mask, steps, i: 0, cur: null, end: t, t: 0, last: performance.now(),
     nextBlink: 1.6, blinkT: undefined, ready: false, conf, cg: conf.getContext('2d'), bits: [] };
   requestAnimationFrame(resultTick);
+  setTimeout(() => { if (resFx && resFx.el === el) resultWordsAll(el); }, (t + 1.5) * 1000);
 }
+function resultWordsAll(el) { const b = el.querySelector('.rs-bub'); if (!b) return; b.classList.add('show'); b.querySelectorAll('span').forEach(s => s.classList.add('on')); }
 function resultHide() { const el = $('resultScr'); if (el) el.remove(); resFx = null; }
 function resultPrep(R) {
   const { pic, base, N, k, cfg } = R; const bg = base.getContext('2d', { willReadFrequently: true }); bg.drawImage(pic, 0, 0, N, N);
@@ -881,6 +878,7 @@ function resultTick(now) {
   if (!R.ready) { if (R.pic.complete && R.pic.naturalWidth) resultPrep(R); else return requestAnimationFrame(resultTick); }
   R.t += dt; const t = R.t;
   while (R.i < R.steps.length && R.steps[R.i].t <= t) { const st = R.steps[R.i++]; if (st.span) { R.el.querySelector('.rs-bub').classList.add('show'); st.span.classList.add('on'); } else R.cur = st; }
+  if (t > R.end + 0.3 && !R.allOn) { R.allOn = true; resultWordsAll(R.el); }
   let o = 0; if (R.cur) { const u = (t - R.cur.t) / R.cur.dur; if (u < 1) o = Math.sin(Math.PI * u) * R.cur.open; }
   R.nextBlink -= dt; if (R.nextBlink <= 0) { R.blinkT = 0; R.nextBlink = (R.won ? 2.2 : 3) + Math.random() * 2.5; }
   let b = 0; if (R.blinkT !== undefined) { R.blinkT += dt; const bt = R.blinkT, sl = R.won ? 1 : 1.6;

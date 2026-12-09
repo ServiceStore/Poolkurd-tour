@@ -654,7 +654,8 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   font: 700 19px/1.5 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, sans-serif; box-shadow: 0 4px 10px #0007; opacity: 0; transform: scale(.8); transform-origin: left center; transition: opacity .2s, transform .25s; }
 .rs-bub::before { content: ''; position: absolute; left: -13px; top: 50%; margin-top: -10px; border: 10px solid transparent; border-right: 14px solid #fffdf5; border-left: 0; }
 .rs-bub.show { opacity: 1; transform: none; }
-.rs-bub span { opacity: 0; transition: opacity .15s; } .rs-bub span.on { opacity: 1; }
+.rs-bub span { visibility: hidden; } .rs-bub span.on { visibility: visible; animation: rsWord .2s ease-out; }
+@keyframes rsWord { from { opacity: 0; } }
 .rs-reason { color: #dfe6f0; font-size: 14px; opacity: .85; }
 .rs-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .rs-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 800 15px/1.2 system-ui, sans-serif; background: #0006; box-shadow: inset 0 0 0 1px #ffffff26; color: #fff; }
